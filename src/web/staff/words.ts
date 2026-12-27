@@ -56,10 +56,10 @@ export const ACTION_WORDS: Record<ActionKind, string> = {
   restore: "Restored",
   credit: "Credit given",
   pay_out: "Payout paid",
-  close_message: "Message answered",
+  close_message: "Message handled",
 };
 export const actionTitle = (a: ActionView): string => {
-  const money = a.kind === "refund" || a.kind === "correct_fare" || a.kind === "adjust_driver" || a.kind === "credit";
+  const money = a.kind === "refund" || a.kind === "correct_fare" || a.kind === "adjust_driver" || a.kind === "credit" || a.kind === "pay_out";
   if (a.state === "approval") return `${ACTION_WORDS[a.kind]}, waiting for approval`;
   if (a.state === "declined") return `${ACTION_WORDS[a.kind]}, declined`;
   if (a.state === "failed") return `${ACTION_WORDS[a.kind]}, failed`;
