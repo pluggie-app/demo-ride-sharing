@@ -150,5 +150,6 @@ export type DeskAnswer = z.infer<typeof DeskAnswer>;
 
 export const Places = z.object({ places: z.array(PlaceView) });
 export const Place = z.object({ place: PlaceView });
+export const AccountsView = z.object({ open: z.boolean() });
 export const Done = z.object({ ok: z.literal(true) });
 export const Failure = z.object({ error: z.object({ code: z.string(), message: z.string() }) });

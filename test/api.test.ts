@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { pluggieAccounts } from "../src/server/accounts";
 import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
@@ -96,4 +97,10 @@ it("a demo visit rides, and its own operator sees it", async () => {
   const desk = await send("GET", "/desk", undefined, staff);
   expect(desk.status).toBe(200);
   expect(await desk.text()).toContain(made?.id ?? "none");
+});
+
+it("says that accounts are closed while Pluggie Auth is off", async () => {
+  const answers = (status: number) => pluggieAccounts("https://pluggie.test", "env", () => Promise.resolve(Response.json({}, { status }))).open();
+  expect(await answers(404)).toBe(false);
+  expect(await answers(200)).toBe(true);
 });

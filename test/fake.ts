@@ -156,7 +156,11 @@ export class FakeAccounts implements Accounts {
   private readonly refreshes = new Map<string, Identity>();
   constructor(private readonly now: () => number = Date.now) {}
 
-  private open({ id, email, name }: Identity): SignedIn {
+  open(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  private grant({ id, email, name }: Identity): SignedIn {
     const identity = { id, email, name };
     const tokens = { accessToken: randomUUID(), refreshToken: randomUUID(), accessUntil: this.now() + 600_000 };
     this.access.set(tokens.accessToken, identity);
@@ -167,18 +171,18 @@ export class FakeAccounts implements Accounts {
     if (this.users.has(email)) throw new RideError("email_taken");
     const user = { id: randomUUID(), email, name, password };
     this.users.set(email, user);
-    return this.open(user);
+    return this.grant(user);
   }
   async signIn(email: string, password: string): Promise<SignedIn> {
     const user = this.users.get(email);
     if (!user || user.password !== password) throw new RideError("wrong_credentials");
-    return this.open(user);
+    return this.grant(user);
   }
   async refresh(refreshToken: string): Promise<SignedIn> {
     const who = this.refreshes.get(refreshToken);
     if (!who) throw new RideError("not_signed_in");
     this.refreshes.delete(refreshToken);
-    return this.open(who);
+    return this.grant(who);
   }
   async signOut(refreshToken: string): Promise<void> {
     this.refreshes.delete(refreshToken);

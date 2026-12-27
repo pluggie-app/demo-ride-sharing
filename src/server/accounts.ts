@@ -19,6 +19,8 @@ export interface SignedIn {
 
 /** Wayfare's accounts. Pluggie Auth holds the passwords; Wayfare never sees one stored. */
 export interface Accounts {
+  /** Whether Pluggie Auth is on for this environment. */
+  open(): Promise<boolean>;
   signUp(email: string, password: string, name: string): Promise<SignedIn>;
   signIn(email: string, password: string): Promise<SignedIn>;
   refresh(refreshToken: string): Promise<SignedIn>;
@@ -77,6 +79,7 @@ export function pluggieAccounts(baseUrl: string, environmentId: string, fetchFn:
   };
 
   return {
+    open: async () => (await fetchFn(`${issuer}/.well-known/jwks.json`)).ok,
     signUp: (email, password, name) => session("/sign-up", { email, password, name }),
     signIn: (email, password) => session("/sign-in", { email, password }),
     refresh: (refreshToken) => session("/refresh", { refreshToken }),

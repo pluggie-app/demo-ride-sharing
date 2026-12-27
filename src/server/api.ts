@@ -221,6 +221,7 @@ export function createApi({ rides, accounts, sessions, now = Date.now, allow, lo
       await rides.prepareDemo(v.actor, role);
       return json(await me(v), { headers: { "set-cookie": await sessions.cookie(session) } });
     },
+    "GET /accounts": async () => json({ open: await accounts.open() }),
     "GET /me": async (c) => {
       if (!c.session) return json({ signedIn: false, demo: null, name: "", email: "", staff: false, driver: null });
       return json(await me(await visit(c.session)));

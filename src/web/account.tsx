@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import * as Api from "../shared/api";
-import { post, sentence } from "./api";
+import { get, post, sentence } from "./api";
 import { Button, DemoButtons, Field, Problem, useForm } from "./ui";
 
 /** Only a path on this site is followed after signing in. */
@@ -20,6 +20,7 @@ export function SignIn(): JSX.Element {
   return (
     <div class="door">
       <h1>Sign in</h1>
+      <Closed />
       <form method="post" onSubmit={form.onSubmit}>
         <Field label="Email" name="email" type="email" autocomplete="username" maxLength={200} />
         <Field label="Password" name="password" type="password" autocomplete="current-password" maxLength={200} />
@@ -48,6 +49,7 @@ export function SignUp(): JSX.Element {
   return (
     <div class="door">
       <h1>Create an account</h1>
+      <Closed />
       <p>One account for riding and driving. No confirmation email, you can start at once.</p>
       <form method="post" onSubmit={form.onSubmit}>
         <Field label="Name" name="name" autocomplete="name" maxLength={80} />
@@ -67,6 +69,18 @@ export function SignUp(): JSX.Element {
       <DemoBox />
     </div>
   );
+}
+
+/** Says before anybody fills in a form that accounts cannot be used yet. */
+function Closed(): JSX.Element | null {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    get("/accounts", Api.AccountsView).then(
+      ({ open }) => setClosed(!open),
+      (err: unknown) => console.warn(err),
+    );
+  }, []);
+  return closed ? <Problem text="Accounts are not open yet. Try the demo below: it needs none." /> : null;
 }
 
 const DemoBox = (): JSX.Element => (
