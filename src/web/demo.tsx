@@ -5,7 +5,7 @@ export function Demo(): JSX.Element {
   return (
     <div class="door wide">
       <h1>Try the demo</h1>
-      <p>Each visit gets its own rider, driver and operator. Nobody else sees them, and they are cleared after a day.</p>
+      <p>Each visit gets its own rider, driver and staff. Nobody else sees them, and they are cleared after a day.</p>
       <ul class="demo-sides">
         <li>
           <h2>Rider</h2>
@@ -18,9 +18,19 @@ export function Demo(): JSX.Element {
           <DemoButtons roles={["driver"]} />
         </li>
         <li>
-          <h2>Operator</h2>
-          <p>Follow your demo trips, approve a driver and pay out what a driver earned.</p>
-          <DemoButtons roles={["staff"]} />
+          <h2>Support agent</h2>
+          <p>Work the dispute queue, look into a ride, and refund, reassign or cancel it.</p>
+          <DemoButtons roles={["support"]} />
+        </li>
+        <li>
+          <h2>Operations manager</h2>
+          <p>Agree to the refunds a support agent may not give alone, and see every ride.</p>
+          <DemoButtons roles={["ops"]} />
+        </li>
+        <li>
+          <h2>Finance</h2>
+          <p>Read each ride's payment, driver share and refunds. Finance can look, not refund.</p>
+          <DemoButtons roles={["finance"]} />
         </li>
       </ul>
       <p class="hint">You can change sides at any time from the yellow bar.</p>

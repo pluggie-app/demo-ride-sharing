@@ -99,7 +99,8 @@ export const DisputeView = z.object({
 export type DisputeView = z.infer<typeof DisputeView>;
 export const DisputeRow = DisputeView.extend({ route: z.string(), fare: z.number() });
 export type DisputeRow = z.infer<typeof DisputeRow>;
-export const DisputesAnswer = z.object({ now: z.number(), disputes: z.array(DisputeRow) });
+/** The work that waits: every case, and the money a manager must agree to. */
+export const DisputesAnswer = z.object({ now: z.number(), disputes: z.array(DisputeRow), approvals: z.array(ActionView) });
 export type DisputesAnswer = z.infer<typeof DisputesAnswer>;
 
 export const StaffRide = TripView.extend({
@@ -117,6 +118,7 @@ export type RideAnswer = z.infer<typeof RideAnswer>;
 export const DisputeAnswer = z.object({ now: z.number(), dispute: DisputeView, ride: StaffRide, actions: z.array(ActionView) });
 export type DisputeAnswer = z.infer<typeof DisputeAnswer>;
 export const DriversAnswer = z.object({ drivers: z.array(z.object({ id: z.string(), name: z.string(), car: z.string(), tier: z.enum(TIERS), sample: z.boolean() })) });
+export const OpenedAnswer = z.object({ id: z.string() });
 /** Whether the money moved, or waits for a manager. */
 export const MoneyAnswer = z.object({ state: ActionState });
 

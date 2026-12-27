@@ -63,7 +63,58 @@ export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
   return { data, error, reload, set };
 }
 
-export const NOBODY: Api.MeView = { demo: null, driver: null };
+export interface Work<T> {
+  data: T | null;
+  error: string;
+  /** Shows the guess at once, sends, then reads the truth again. */
+  act: (send: () => Promise<unknown>, guess?: (now: T) => T) => Promise<void>;
+  reload: () => Promise<void>;
+}
+/** Data that is read again every few seconds, and is changed at once when somebody acts. */
+export function useWork<T>(key: string, load: () => Promise<T>, everyMs: number | null): Work<T> {
+  const [held, setHeld] = useState<{ key: string; data: T } | null>(null);
+  const [error, setError] = useState("");
+  const latest = useRef({ key, load });
+  latest.current = { key, load };
+  const turn = useRef(0);
+  const reload = useCallback(async () => {
+    const mine = ++turn.current;
+    const { key: asked, load: read } = latest.current;
+    try {
+      const data = await read();
+      if (mine !== turn.current || asked !== latest.current.key) return;
+      setHeld({ key: asked, data });
+      setError("");
+    } catch (err) {
+      if (mine === turn.current) setError(sentence(err));
+    }
+  }, []);
+  useEffect(() => {
+    setError("");
+    void reload();
+  }, [key]);
+  const first = useRef(true);
+  usePolling(async () => {
+    if (first.current) first.current = false;
+    else await reload();
+  }, everyMs);
+  const data = held?.key === key ? held.data : null;
+  const act = async (send: () => Promise<unknown>, guess?: (now: T) => T): Promise<void> => {
+    turn.current++;
+    if (guess && data) setHeld({ key, data: guess(data) });
+    try {
+      await send();
+      await reload();
+    } catch (err) {
+      await reload();
+      setError(sentence(err));
+      throw err;
+    }
+  };
+  return { data, error, act, reload };
+}
+
+export const NOBODY: Api.MeView = { demo: null, driver: null, staff: null };
 export async function whoAmI(): Promise<Api.MeView> {
   try {
     return await get("/me", Api.MeView);

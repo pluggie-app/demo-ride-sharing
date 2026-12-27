@@ -152,16 +152,16 @@ export function staffRoutes({ support, read, asStaff, now }: StaffDeps): Record<
     },
     "POST /staff/rides/:id/disputes": async (c) => {
       const actor = asStaff(c);
-      return json({ id: await support.openByStaff(actor, c.id, await read(c.request, Staff.OpenDisputeInput)) });
+      return json({ id: await support.openByStaff(actor, c.id, await read(c.request, Staff.OpenDisputeInput)) } satisfies z.infer<typeof Staff.OpenedAnswer>);
     },
 
     "GET /staff/disputes": async (c) => {
-      const { disputes, rides } = await support.listDisputes(asStaff(c));
+      const { disputes, approvals, rides } = await support.listDisputes(asStaff(c));
       const rows = disputes.map((d) => {
         const ride = rides.get(d.data.ride_id);
         return { ...disputeView(d), route: ride ? rideLabel(ride) : "", fare: ride?.fare ?? 0 };
       });
-      return json({ now: now(), disputes: rows } satisfies Staff.DisputesAnswer);
+      return json({ now: now(), disputes: rows, approvals: approvals.map(actionView) } satisfies Staff.DisputesAnswer);
     },
     "GET /staff/disputes/:id": async (c) => {
       const p = await support.disputePage(asStaff(c), c.id);

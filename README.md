@@ -1,9 +1,9 @@
 # Wayfare
 
-Wayfare is a ride-hailing product for Monaco: a public site, a rider app with a live map, a driver app with turn-by-turn steps, and an operator desk. It is built on [Pluggie](https://pluggie.app), and it is a demonstration: every payment is a test payment and no real car comes.
+Wayfare is a ride-hailing product for Monaco: a public site, a rider app with a live map, a driver app with turn-by-turn steps, and a staff panel for support, operations and finance. It is built on [Pluggie](https://pluggie.app), and it is a demonstration: every payment is a test payment and no real car comes.
 
 - **Live:** https://wayfare.pluggie.app
-- **Quickest look:** press "Try as a rider". There is no sign-up. You get a private demo visit, switch between rider, driver and operator in the yellow bar, and disturb nobody. A clearly marked simulated driver takes the trip.
+- **Quickest look:** press "Try as a rider". There is no sign-up. You get a private demo visit, switch between rider, driver and staff in the yellow bar, and disturb nobody. A clearly marked simulated driver takes the trip.
 
 ## What Pluggie does here
 
@@ -23,7 +23,7 @@ src/core/     the rules of a trip: states, offers, timeouts, money split
 src/server/   the operations, and the only code that talks to Pluggie
 src/shared/   the typed API contract, fares and places
 src/site/     the public pages, written to static HTML
-src/web/      the rider, driver and operator apps (Preact, MapLibre)
+src/web/      the rider, driver and staff apps (Preact, MapLibre)
 worker/       a thin Cloudflare Worker: /api/*, static files, an hourly clean-up
 ```
 

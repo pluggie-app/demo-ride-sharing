@@ -71,7 +71,7 @@ export class Records {
     return { id: id === "" ? row.id : id, row: row.id, data: row.data };
   }
 
-  /** Everything of one kind, newest first. `only` narrows both the visit's rows and the samples. */
+  /** Everything of one kind, newest first. `only` narrows both the visit's rows and the samples, so it must be a field that never changes. */
   async all<K extends Shared>(actor: StaffActor, kind: K, only: { field: keyof DataOf[K] & string; value: string } | null = null): Promise<Held<DataOf[K]>[]> {
     const where = [eq("scope", actor.scope), ...(only ? [eq(only.field, only.value)] : [])];
     const rows = (await this.store(kind).find({ where, orderBy: { field: NEWEST[kind], dir: "desc" }, limit: 300 })) as unknown as Row<DataOf[K]>[];

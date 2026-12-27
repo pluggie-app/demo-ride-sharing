@@ -54,10 +54,10 @@ ${island("estimate", '<div class="estimate waiting"></div>')}
 
 <section class="band desk-band">
 <div>
-<h2>And one desk to run it</h2>
-<p>Operators follow each trip live, check new drivers and pay out what they earned.</p>
+<h2>And a back office to run it</h2>
+<p>Support looks into each ride and settles disputes. Larger refunds wait for a manager, and finance sees every cent.</p>
 </div>
-<div class="shot wide">${shot("desk", "The operator desk: a live trip on the map beside the list of trips", WIDE)}</div>
+<div class="shot wide">${shot("staff", "The staff panel: an open dispute between the queue and the facts of its ride", WIDE)}</div>
 </section>
 
 <section class="closing">
@@ -79,7 +79,7 @@ const ride = `
 
 const drive = `
 <section class="opening"><h1>Your car, your hours, ${share}% of the fare</h1><p class="lead">Go online when it suits you. Each offer says what you earn and where it goes, and you are free to decline.</p></p>${island("demo-driver")}</section>
-<section class="split"><h2>What you earn</h2><div><div class="table-scroll" tabindex="0" role="region" aria-label="Driver earnings"><table><thead><tr><th scope="col">Fare</th><th scope="col">Yours</th><th scope="col">Wayfare</th></tr></thead><tbody>${[800, 1500, 2400].map((f) => `<tr><td>${euros(f)}</td><td><b>${euros((f * share) / 100)}</b></td><td>${euros((f * PLATFORM_PERCENT) / 100)}</td></tr>`).join("")}</tbody></table></div><p class="hint">Your share is booked when the rider has paid. Ask for a payout from your Earnings tab, and an operator pays it.</p></div></section>
+<section class="split"><h2>What you earn</h2><div><div class="table-scroll" tabindex="0" role="region" aria-label="Driver earnings"><table><thead><tr><th scope="col">Fare</th><th scope="col">Yours</th><th scope="col">Wayfare</th></tr></thead><tbody>${[800, 1500, 2400].map((f) => `<tr><td>${euros(f)}</td><td><b>${euros((f * share) / 100)}</b></td><td>${euros((f * PLATFORM_PERCENT) / 100)}</td></tr>`).join("")}</tbody></table></div><p class="hint">Your share is booked when the rider has paid. Ask for a payout from your Earnings tab, and finance pays it.</p></div></section>
 <section class="split"><h2>How to start</h2><ol class="route">
 <li><h3>Open the driver side</h3><p>The demo gives you a car that is already approved.</p></li>
 <li><h3>Go online</h3><p>Offers come one at a time, with 20 seconds to answer.</p></li>
@@ -91,8 +91,8 @@ const safety = doc(
   "Safety",
   "What the app does to keep both seats safe, and what it does not do.",
   `<h2>Before you get in</h2><p>Check the plate. The app shows the driver's name, the car and its number plate as soon as an offer is accepted. If they do not match, do not get in, and cancel. It costs nothing.</p>
-<h2>Drivers are approved by a person</h2><p>Nobody can go online before an operator has read the application and approved it. An operator can see each driver's rating.</p>
-<h2>Nobody else can follow your trip</h2><p>Only you, your driver and the operators can open it. The server checks that for each request, not the screen.</p>
+<h2>Tell us when something goes wrong</h2><p>Report a problem from the receipt of any ride. A support agent looks into it, answers you there, and can give your money back.</p>
+<h2>Nobody else can follow your trip</h2><p>Only you, your driver and Wayfare staff can open it. The server checks that for each request, not the screen.</p>
 <h2>What is missing</h2><p>Wayfare is a demonstration. It has no emergency button, no checks of licences or insurance, and no phone line. In an emergency anywhere in Europe, call <a href="tel:112">112</a>.</p>`,
 );
 
@@ -104,7 +104,7 @@ const cities = `
 const about = doc(
   "About Wayfare",
   "A complete ride-hailing service, built to be tried and taken apart.",
-  `<p>Wayfare has the three sides such a service needs: riders who want a car, drivers who offer one, and operators who keep it running. Each has its own screens, and the server decides who may do what.</p>
+  `<p>Wayfare has the three sides such a service needs: riders who want a car, drivers who offer one, and staff who keep it running. Each has its own screens, and the server decides who may do what.</p>
 <h2>It is a demonstration</h2><p>There is no Wayfare company and no fleet. You can really request, drive, pay with a test card, rate and be paid out. No car arrives and no money moves. Wherever something is simulated, a yellow label says so, like the yellow signs that mark a temporary road.</p>
 <h2>The simulated driver</h2><p>A ride needs two people. In the demo a simulated driver or rider plays the other side, so that one person can see the whole journey. It follows the real streets, six times faster than traffic.</p>
 <h2>Open source</h2><p>The code is <a href="https://github.com/pluggie-app/demo-ride-sharing">public on GitHub</a> under the MIT licence. The backend is <a href="/built-on-pluggie">Pluggie</a>.</p>`,
@@ -124,7 +124,8 @@ const QUESTIONS: [string, [string, string][]][] = [
   [
     "Driving",
     [
-      ["How do I become a driver?", 'Open the <a href="/demo">demo</a> as a driver. The car is already approved. To see an approval, change to the operator side and open Drivers.'],
+      ["How do I become a driver?", 'Open the <a href="/demo">demo</a> as a driver. The car is already approved, so you can go online at once.'],
+      ["What if a ride went wrong?", 'Open its receipt and choose "Report a problem". To see the other side of it, change to Support in the yellow bar and answer your own report.'],
       ["What happens if I miss an offer?", "It goes to the next driver after 20 seconds. Nothing is held against you."],
       ["Why does the app stop offering me trips?", "Keep the driver page open while you are online. If it is closed for a while, you go offline by yourself."],
     ],
@@ -140,7 +141,7 @@ const QUESTIONS: [string, [string, string][]][] = [
 ];
 const help = doc(
   "Help",
-  'Not here? <a href="/contact">Write to an operator</a>.',
+  'Not here? <a href="/contact">Write to us</a>.',
   QUESTIONS.map(([title, qs]) => `<h2>${title}</h2>${qs.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}`).join(""),
 );
 
@@ -189,14 +190,14 @@ export const PAGES: Page[] = [
   { path: "/cities", title: "Cities", description: "Wayfare drives in Monaco, from Fontvieille to Larvotto.", body: cities },
   { path: "/about", title: "About", description: "A complete ride-hailing service, built to be tried and taken apart.", body: about },
   { path: "/help", title: "Help", description: "Answers about riding, driving and the demo.", body: help },
-  { path: "/contact", title: "Contact", description: "Write to the operators of Wayfare.", body: contact },
+  { path: "/contact", title: "Contact", description: "Write to Wayfare.", body: contact },
   { path: "/privacy", title: "Privacy", description: "What Wayfare stores, where, and for how long.", body: privacy },
   { path: "/terms", title: "Terms", description: "The terms of this demonstration.", body: terms },
   { path: "/built-on-pluggie", title: "Built on Pluggie", description: "Which Pluggie services run Wayfare, and what each one does.", body: built },
-  { path: "/demo", title: "Try the demo", description: "Open Wayfare as a rider, a driver or an operator. No sign-up.", body: island("demo") },
+  { path: "/demo", title: "Try the demo", description: "Open Wayfare as a rider, a driver or the staff. No sign-up.", body: island("demo") },
   { path: "/app", title: "Plan a ride", description: "Plan a ride.", unlisted: true, app: true, body: app("app") },
   { path: "/driver", title: "Driver", description: "Your shift.", unlisted: true, app: true, body: app("driver") },
-  { path: "/desk", title: "Operator desk", description: "Live trips, drivers and payouts.", unlisted: true, app: true, body: app("desk") },
+  { path: "/staff", title: "Staff panel", description: "Rides, disputes and refunds.", unlisted: true, app: true, body: app("staff") },
   { path: "/trips", title: "Your trips", description: "Your trips and receipts.", unlisted: true, body: app("trips") },
   {
     path: "/404",

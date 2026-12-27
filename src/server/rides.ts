@@ -21,7 +21,7 @@ import { PLACES, STANDS } from "../shared/places";
 import type { Gateway } from "./gateway";
 import { Geo, type Route } from "./geo";
 import { Money } from "./money";
-import { Collection, type Row, type Where } from "./store";
+import { Collection, type Where } from "./store";
 
 const eq = (field: string, value: string | number | boolean): Where => ({ field, op: "eq", value });
 

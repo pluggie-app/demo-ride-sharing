@@ -37,7 +37,7 @@ export async function buildSite(): Promise<void> {
     minify: true,
     legalComments: "none",
   });
-  const css = readFileSync("node_modules/maplibre-gl/dist/maplibre-gl.css", "utf8") + readFileSync("src/web/styles.css", "utf8");
+  const css = readFileSync("node_modules/maplibre-gl/dist/maplibre-gl.css", "utf8") + ["src/web/styles.css", "src/web/staff/staff.css"].map((f) => readFileSync(f, "utf8")).join("");
   writeFileSync(`${OUT}/assets/styles.css`, css);
   cpSync("node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs", `${OUT}/assets/maplibre-gl-worker.mjs`);
   cpSync("data/streets.json", `${OUT}/assets/streets.json`);
@@ -50,6 +50,7 @@ export async function buildSite(): Promise<void> {
   const listed = PAGES.filter((p) => !p.unlisted);
   writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${listed.map((p) => `<url><loc>${SITE}${p.path}</loc></url>`).join("")}</urlset>`);
   writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
+  writeFileSync(`${OUT}/_redirects`, "/desk /staff 302\n");
   writeFileSync(`${OUT}/_headers`, HEADERS);
   writeFileSync(`${OUT}/favicon.svg`, FAVICON);
   await sharp(Buffer.from(FAVICON)).resize(180, 180).png().toFile(`${OUT}/apple-touch-icon.png`);

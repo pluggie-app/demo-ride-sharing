@@ -126,7 +126,8 @@ export function useForm(send: (data: Record<string, string>) => Promise<void>): 
   return { onSubmit, busy, error };
 }
 
-export const HOME: Record<Api.DemoRole, string> = { rider: "/app", driver: "/driver", staff: "/desk" };
+export const HOME: Record<Api.DemoRole, string> = { rider: "/app", driver: "/driver", support: "/staff", ops: "/staff", finance: "/staff" };
+export const STAFF_ROLES: Api.DemoRole[] = ["support", "ops", "finance"];
 export async function startDemo(as: Api.DemoRole): Promise<void> {
   await post("/demo", Api.MeView, { as });
   location.assign(HOME[as]);
@@ -135,7 +136,7 @@ export async function startDemo(as: Api.DemoRole): Promise<void> {
 export function DemoButtons({ roles = ["rider", "driver"], first = "main" }: { roles?: Api.DemoRole[]; first?: "main" | "quiet" }): JSX.Element {
   const [busy, setBusy] = useState<Api.DemoRole | null>(null);
   const [error, setError] = useState("");
-  const words = { rider: "Try as a rider", driver: "Try as a driver", staff: "Try as the operator" };
+  const words = { rider: "Try as a rider", driver: "Try as a driver", support: "Try as a support agent", ops: "Try as the operations manager", finance: "Try as finance" };
   const go = (as: Api.DemoRole): void => {
     if (busy) return;
     setBusy(as);
@@ -211,7 +212,7 @@ export const TripLine = ({ trip }: { trip: Api.TripView }): JSX.Element => (
   </ol>
 );
 
-/** Says that this is a demo visit and moves between its three sides. */
+/** Says that this is a demo visit and moves between its sides. */
 export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -233,7 +234,7 @@ export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
       },
     );
   };
-  const words: Record<Api.DemoRole, string> = { rider: "Rider", driver: "Driver", staff: "Operator" };
+  const words: Record<Api.DemoRole, string> = { rider: "Rider", driver: "Driver", support: "Support", ops: "Manager", finance: "Finance" };
   return (
     <div class="demo-bar">
       {error ? (

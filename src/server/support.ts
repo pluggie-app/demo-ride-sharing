@@ -145,10 +145,14 @@ export class Support {
     return { ride: await this.present(ride), actions, disputes };
   }
 
-  async listDisputes(actor: StaffActor): Promise<{ disputes: HeldDispute[]; rides: Map<string, TripData> }> {
+  async listDisputes(actor: StaffActor): Promise<{ disputes: HeldDispute[]; approvals: Array<Held<ActionData>>; rides: Map<string, TripData> }> {
     mustBe(actor, "dispute.read");
-    const [disputes, rides] = await Promise.all([this.records.all(actor, "disputes"), this.records.all(actor, "rides")]);
-    return { disputes, rides: new Map(rides.map((r) => [r.id, r.data])) };
+    const [disputes, rides, actions] = await Promise.all([
+      this.records.all(actor, "disputes"),
+      this.records.all(actor, "rides"),
+      this.records.all(actor, "actions"),
+    ]);
+    return { disputes, approvals: actions.filter((a) => a.data.state === "approval"), rides: new Map(rides.map((r) => [r.id, r.data])) };
   }
 
   async disputePage(actor: StaffActor, id: string): Promise<DisputePage> {

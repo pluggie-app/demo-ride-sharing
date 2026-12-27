@@ -4,22 +4,22 @@ import type * as Api from "../shared/api";
 import { sentence } from "./api";
 import { Contact } from "./contact";
 import { Demo } from "./demo";
-import { DeskApp } from "./desk";
 import { DriverApp } from "./driver";
 import { Estimate } from "./estimate";
 import { whoAmI } from "./hooks";
 import { RiderApp, TripsPage } from "./rider";
+import { StaffApp } from "./staff/panel";
 import { Streets } from "./streets";
-import { DemoBar, DemoButtons, Loading, Problem } from "./ui";
+import { DemoBar, DemoButtons, Loading, Problem, STAFF_ROLES } from "./ui";
 
 interface AppProps {
   me: Api.MeView;
   streets: Streets;
 }
-const PAGES: Record<string, { view: ComponentType<AppProps>; open?: boolean; side?: Api.DemoRole }> = {
+const PAGES: Record<string, { view: ComponentType<AppProps>; open?: boolean; side?: "driver" | "staff" }> = {
   app: { view: RiderApp, open: true },
   driver: { view: DriverApp, side: "driver" },
-  desk: { view: DeskApp, side: "staff" },
+  staff: { view: StaffApp, side: "staff" },
   trips: { view: TripsPage },
 };
 const ISLANDS: Record<string, ComponentType> = { estimate: Estimate, contact: Contact, demo: Demo, "demo-buttons": () => <DemoButtons />, "demo-driver": () => <DemoButtons roles={["driver"]} /> };
@@ -46,14 +46,14 @@ function Signed({ page }: { page: string }): JSX.Element {
         <Loading label="Opening" />
       </div>
     );
-  if (side && ready.me.demo !== side)
+  if (side && (side === "staff" ? ready.me.staff === null : ready.me.demo !== side))
     return (
       <>
         <DemoBar me={ready.me} />
         <div class="page-column narrow">
-          <h1>This is the {side === "staff" ? "operator" : "driver"} side</h1>
+          <h1>This is the {side} side</h1>
           <p>Your demo visit is on another side at the moment. You can change over here or in the yellow bar.</p>
-          <DemoButtons roles={[side]} />
+          <DemoButtons roles={side === "staff" ? STAFF_ROLES : [side]} />
         </div>
       </>
     );
@@ -74,7 +74,9 @@ async function fillHeader(): Promise<void> {
   const links: Record<Api.DemoRole, [string, string][]> = {
     rider: [["/app", "Ride"], ["/trips", "Trips"]],
     driver: [["/driver", "Driver"]],
-    staff: [["/desk", "Desk"]],
+    support: [["/staff", "Staff panel"]],
+    ops: [["/staff", "Staff panel"]],
+    finance: [["/staff", "Staff panel"]],
   };
   box.replaceChildren(
     ...links[me.demo].map(([href, label]) => {
