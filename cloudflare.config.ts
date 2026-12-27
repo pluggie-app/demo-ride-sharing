@@ -4,6 +4,8 @@ import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 export default defineConfig({
   worker: {
     name: "wayfare-rides",
+    domains: ["wayfare.pluggie.app"],
+    workersDev: true,
     compatibilityDate: "2026-08-01",
     entrypoint,
     assets: { runWorkerFirst: ["/api/*"], htmlHandling: "drop-trailing-slash", notFoundHandling: "404-page" },
