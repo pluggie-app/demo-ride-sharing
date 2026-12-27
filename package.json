@@ -8,11 +8,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "apply": "bash scripts/setup.sh",
-    "seed": "tsx --env-file=.env src/seed.ts",
-    "dev": "cf dev",
-    "deploy": "cf deploy",
-    "ride": "tsx --env-file=.env src/ride-once.ts",
+    "dev": "tsx scripts/dev.ts",
+    "build": "tsx scripts/build.ts",
+    "deploy": "npm run build && cf deploy",
+    "setup": "tsx --env-file=.env scripts/setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "oxlint --deny-warnings",
@@ -25,6 +24,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/overpass": "^6.0.1",
     "@types/node": "^22.20.0",
     "cf": "^1.3.0",
     "esbuild": "^0.28.2",
@@ -34,5 +34,6 @@
     "typescript": "^5.6.0",
     "vitest": "^4.1.12",
     "wrangler": "^4.177.0"
-  }
+  },
+  "description": "Wayfare, a ride-hailing product built on Pluggie"
 }
