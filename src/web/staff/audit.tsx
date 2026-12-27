@@ -6,7 +6,7 @@ import { useWork } from "../hooks";
 import { Button, Empty, Loading, Problem, when } from "../ui";
 import { Pager, useFilters } from "./list";
 import { Change } from "./parts";
-import { REASON_WORDS, ROLE_WORDS, actionTitle } from "./words";
+import { ACTION_WORDS, REASON_WORDS, ROLE_WORDS, actionTitle } from "./words";
 
 const WHO: Record<Staff.AuditFilter["role"], string> = { all: "All staff", support: ROLE_WORDS.support, ops: ROLE_WORDS.ops, finance: ROLE_WORDS.finance };
 const ABOUT: Record<Staff.AuditFilter["about"], string> = { all: "All topics", money: "Money", rides: "Rides", disputes: "Disputes", people: "People", messages: "Messages" };
@@ -14,6 +14,11 @@ const FROM: Record<Staff.AuditFilter["from"], string> = { all: "All visits", vis
 
 const reasons: Record<string, string> = REASON_WORDS;
 const nameOf = (a: Staff.ActionView): string => (a.target.kind === "dispute" ? (reasons[a.target.label] ?? a.target.label) : a.target.label);
+
+const titleOf = (a: Staff.AuditLine): string => {
+  if (!a.decidedBy) return actionTitle(a);
+  return a.decides ? `${ACTION_WORDS[a.kind]} ${a.state === "declined" ? "declined" : "approved"}` : `${ACTION_WORDS[a.kind]} asked for`;
+};
 
 /** Where the thing an action touched can be opened. */
 const linkOf = (a: Staff.ActionView): string | null => {
@@ -68,7 +73,7 @@ export function Audit({ query }: { query: URLSearchParams }): JSX.Element {
               {shown.actions.map((a) => {
                 const link = linkOf(a);
                 return (
-                  <tr key={a.id}>
+                  <tr key={`${a.id}${a.decides}`}>
                     <td class="muted">
                       <time dateTime={new Date(a.at).toISOString()}>{when(a.at)}</time>
                     </td>
@@ -77,19 +82,19 @@ export function Audit({ query }: { query: URLSearchParams }): JSX.Element {
                       {!a.sample && <span class="own">This visit</span>}
                     </td>
                     <td>
-                      <b>{actionTitle(a)}</b>
+                      <b>{titleOf(a)}</b>
                       <small class="on">{link ? <a href={link}>{nameOf(a) || "Open"}</a> : nameOf(a)}</small>
                     </td>
                     <td>
+                      {a.decidedBy && (
+                        <p>
+                          {a.decides && <s>Waiting for approval</s>} <b>{!a.decides ? "Waiting for approval" : a.state === "declined" ? "Declined" : "Approved"}</b>
+                        </p>
+                      )}
                       <Change action={a} />
                     </td>
                     <td class="wide">
                       {a.reason || (a.kind === "message" && a.notice)}
-                      {a.decidedBy && (
-                        <small class="on">
-                          {a.state === "declined" ? "Declined" : "Approved"} by {a.decidedBy}: {a.decision}
-                        </small>
-                      )}
                     </td>
                   </tr>
                 );

@@ -101,6 +101,8 @@ describe("a dispute from the rider to the refund", () => {
     const ops = await enter("ops", support);
     await post(ops, `/staff/actions/${waiting.id}/decide`, { agree: true, decision: "The route was twice as long." });
     expect(await code(ops, `/staff/actions/${waiting.id}/decide`, { agree: true, decision: "Again." })).toBe("conflict");
+    const answered = await ask(Staff.AuditAnswer, ops, "/staff/audit?from=visit&role=ops");
+    expect(answered.actions).toEqual([expect.objectContaining({ decides: true, role: "ops", state: "done", reason: "The route was twice as long." })]);
     expect([...pluggie.refunds.values()].map((r) => r.amount)).toEqual([fare]);
     expect(pluggie.balances.get("wayfare:demo:refunds")).toBe(-fare);
     expect(pluggie.balances.get("wayfare:demo:cash")).toBe(0);
@@ -123,6 +125,8 @@ describe("a dispute from the rider to the refund", () => {
     const { actions } = await ask(Staff.DisputeAnswer, ops, `/staff/disputes/${dispute}`);
     await post(ops, `/staff/actions/${actions.find((a) => a.state === "approval")?.id}/decide`, { agree: false, decision: "Half is enough." });
     expect((await ask(Staff.DisputeAnswer, ops, `/staff/disputes/${dispute}`)).dispute.status).toBe("in_review");
+    const answered = await ask(Staff.AuditAnswer, ops, "/staff/audit?from=visit&role=ops");
+    expect(answered.actions).toEqual([expect.objectContaining({ decides: true, state: "declined", reason: "Half is enough." })]);
     expect(pluggie.refunds.size).toBe(0);
     expect(await post(support, `/staff/disputes/${dispute}/settle`, { ...why, toRider: 300, toDriver: 0 })).toEqual({ state: "done" });
   });

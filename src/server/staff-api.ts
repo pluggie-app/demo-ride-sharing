@@ -255,7 +255,7 @@ export function staffRoutes({ support, desk, office, read, asStaff, now }: Staff
       const filter = Staff.AuditFilter.safeParse(Object.fromEntries(c.url.searchParams));
       if (!filter.success) throw new RideError("bad_request");
       const found = await office.audit(asStaff(c), filter.data);
-      return json({ ...found, now: now(), actions: found.actions.map(actionView) } satisfies Staff.AuditAnswer);
+      return json({ ...found, now: now(), actions: found.actions.map((a) => ({ ...actionView(a), decides: a.decides })) } satisfies Staff.AuditAnswer);
     },
 
     "GET /staff/people": async (c) => {
