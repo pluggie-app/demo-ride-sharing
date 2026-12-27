@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { createApi } from "../src/server/api";
+import { PeopleDesk } from "../src/server/people-desk";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
 import { Support } from "../src/server/support";
@@ -25,9 +26,11 @@ const TYPES: Record<string, string> = {
 await buildSite();
 const pluggie = new FakePluggie(() => new Promise((r) => setTimeout(r, 120)));
 const rides = new Rides(pluggie);
+const support = Support.over(pluggie, rides);
 const api = createApi({
   rides,
-  support: Support.over(pluggie, rides),
+  support,
+  desk: PeopleDesk.over(pluggie, support),
   sessions: new Sessions("a session key for this computer only"),
   log: (line) => console.error(line),
 });

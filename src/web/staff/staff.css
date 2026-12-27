@@ -601,6 +601,58 @@
   border-left: 5px solid var(--sign);
   background: var(--wash);
 }
+.account {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px 10px;
+  border-left: 5px solid var(--sign);
+  background: var(--wash);
+}
+.account-stop {
+  border-color: var(--temp);
+}
+.grid-scroll.plain {
+  margin: 0 -16px;
+  border: 0;
+  border-radius: 0;
+}
+.papers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+.papers li {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  align-content: start;
+}
+.paper {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-height: 128px;
+  align-content: start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--sign);
+  border-radius: 6px;
+  background: var(--wash);
+}
+.paper dl {
+  display: grid;
+  gap: 6px;
+}
+.paper dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.paper dd {
+  font-weight: 650;
+}
+.papers-end {
+  align-items: center;
+}
 .last-ride {
   display: grid;
   gap: 14px;
@@ -658,6 +710,11 @@
   text-align: right;
 }
 
+@media (max-width: 1400px) {
+  .grid.person-rides :is(th, td):nth-child(4) {
+    display: none;
+  }
+}
 @media (max-width: 1240px) {
   .case-page {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -692,7 +749,8 @@
   .filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .filters input {
+  .filters input,
+  .filters input + select:last-child {
     grid-column: 1 / -1;
   }
   .split-page,
@@ -741,6 +799,27 @@
     min-width: 0;
     padding: 0;
     border: 0;
+  }
+  .grid.people td:nth-child(n + 5) {
+    display: none;
+  }
+  .grid.people td:nth-child(3),
+  .grid.people td:nth-child(4) {
+    text-align: right;
+  }
+  .grid.people td:nth-child(3) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .grid.person-rides td:nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .grid.person-rides td:nth-child(2) {
+    text-align: right;
+  }
+  .grid.person-rides td:nth-child(4) {
+    display: none;
   }
   .grid.rides td:nth-child(3) {
     grid-column: 1 / -1;

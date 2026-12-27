@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
+import { PeopleDesk } from "../src/server/people-desk";
 import { Support } from "../src/server/support";
 import { MeView, TripAnswer } from "../src/shared/api";
 import { FakePluggie } from "./fake";
@@ -15,7 +16,8 @@ beforeEach(() => {
   const now = () => clock;
   const pluggie = new FakePluggie();
   const rides = new Rides(pluggie, now);
-  api = createApi({ rides, support: Support.over(pluggie, rides, now), sessions: new Sessions("k".repeat(40)), now });
+  const support = Support.over(pluggie, rides, now);
+  api = createApi({ rides, support, desk: PeopleDesk.over(pluggie, support, now), sessions: new Sessions("k".repeat(40)), now });
 });
 
 const send = (method: string, path: string, body?: unknown, cookie = "", headers: Record<string, string> = {}): Promise<Response> =>

@@ -5,8 +5,9 @@ import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { isSampleId } from "../src/server/sample";
 import { Sessions } from "../src/server/session";
+import { PeopleDesk } from "../src/server/people-desk";
 import { Support } from "../src/server/support";
-import { DemoRole, TripAnswer } from "../src/shared/api";
+import { DemoRole, DriverAnswer, HistoryAnswer, TripAnswer } from "../src/shared/api";
 import { shares } from "../src/shared/fares";
 import * as Staff from "../src/shared/staff";
 import { FakePluggie } from "./fake";
@@ -21,7 +22,8 @@ beforeEach(() => {
   // Each call takes a moment, so calls sent together really cross.
   pluggie = new FakePluggie(() => new Promise((r) => setTimeout(r, 3)));
   const rides = new Rides(pluggie, now);
-  api = createApi({ rides, support: Support.over(pluggie, rides, now), sessions: new Sessions("k".repeat(40)), now });
+  const support = Support.over(pluggie, rides, now);
+  api = createApi({ rides, support, desk: PeopleDesk.over(pluggie, support, now), sessions: new Sessions("k".repeat(40)), now });
 });
 
 const send = (cookie: string, method: string, path: string, body?: unknown): Promise<Response> =>
@@ -238,6 +240,66 @@ it("a rider's live ride can be given another driver and cancelled", async () => 
   expect(seen).not.toContain("INTERNAL-ONLY");
 });
 
+const people = async (cookie: string, query: string): Promise<Staff.PersonRow[]> => (await ask(Staff.PeopleAnswer, cookie, `/staff/people?${query}`)).people;
+const historyOf = (cookie: string): Promise<z.infer<typeof HistoryAnswer>> => ask(HistoryAnswer, cookie, "/trips");
+const RIDE = { from: { label: "Casino", lat: 43.73916, lng: 7.42802 }, to: { label: "Stadium", lat: 43.72757, lng: 7.41546 }, tier: "go", card: "approved" };
+
+describe("people", () => {
+  it("ride credit pays for the next ride first, and is only used once", async () => {
+    const { rider, id, fare } = await finishedRide();
+    const support = await enter("support", rider);
+    const own = (await people(support, "who=riders")).find((p) => !p.sample);
+    expect((await ask(Staff.RideAnswer, support, `/staff/rides/${id}`)).ride.riderId).toBe(own?.id);
+    expect(await code(support, `/staff/people/${own?.id}/credit`, { ...why, amount: 1001 })).toBe("over_limit");
+    await post(support, `/staff/people/${own?.id}/credit`, { ...why, amount: 300 });
+    await post(support, `/staff/people/${own?.id}/credit`, { ...why, amount: 200 });
+    expect((await historyOf(rider)).account).toEqual({ credit: 500, creditNotice: why.notice, suspended: false, suspendNotice: "" });
+    expect(pluggie.balances.get("wayfare:demo:credits")).toBe(500);
+
+    const { trip } = TripAnswer.parse(await post(rider, "/trips", { ...RIDE, requestKey: "request-9" }));
+    clock += 30_000;
+    await send(rider, "GET", `/trips/${trip?.id}`);
+    clock += 60 * 60_000;
+    for (let i = 0; i < 3; i++) await Promise.all([send(rider, "GET", `/trips/${trip?.id}`), send(rider, "GET", `/trips/${trip?.id}`)]);
+    expect((await ask(TripAnswer, rider, `/trips/${trip?.id}`)).trip).toMatchObject({ payment: "paid", creditUsed: 500, fare });
+    expect((await historyOf(rider)).account.credit).toBe(0);
+    expect(pluggie.balances.get("wayfare:demo:credits")).toBe(0);
+    expect(pluggie.balances.get("wayfare:demo:cash")).toBe(-(fare + fare - 500));
+    const page = await ask(Staff.PersonAnswer, support, `/staff/people/${own?.id}`);
+    expect(page.person).toMatchObject({ credit: 500, creditLeft: 0, rides: 2 });
+  });
+
+  it("a suspended rider and a suspended driver get no new rides until they are restored", async () => {
+    const { rider } = await finishedRide();
+    const driver = await enter("driver", rider);
+    const ops = await enter("ops", rider);
+    const own = (await people(ops, "")).filter((p) => !p.sample);
+    expect(own).toHaveLength(2);
+    for (const p of own) await post(ops, `/staff/people/${p.id}/suspend`, why);
+    expect(await code(rider, "/trips", { ...RIDE, requestKey: "request-8" })).toBe("suspended");
+    expect((await historyOf(rider)).account).toMatchObject({ suspended: true, suspendNotice: why.notice });
+    expect(await code(driver, "/driver/online", { at: { lat: 43.73916, lng: 7.42802 } })).toBe("suspended");
+    expect((await ask(DriverAnswer, driver, "/driver")).driver).toMatchObject({ suspended: true, suspendNotice: why.notice, online: false });
+    for (const p of own) await post(ops, `/staff/people/${p.id}/restore`, { reason: "Settled by phone." });
+    expect(await code(driver, "/driver/online", { at: { lat: 43.73916, lng: 7.42802 } })).toBe("ok");
+    expect(await code(rider, "/trips", { ...RIDE, requestKey: "request-8" })).toBe("ok");
+  });
+
+  it("a driver is approved only after every document was checked", async () => {
+    const ops = await enter("ops");
+    const id = (await people(ops, "who=applicants"))[0]?.id ?? "";
+    expect(await code(ops, `/staff/people/${id}/decision`, { ...why, approve: true })).toBe("documents_missing");
+    const { person } = await ask(Staff.PersonAnswer, ops, `/staff/people/${id}`);
+    for (const document of ["licence", "insurance", "registration"] as const) if (!person.checked.includes(document)) await post(ops, `/staff/people/${id}/documents`, { document });
+    clock += 1000;
+    await post(ops, `/staff/people/${id}/decision`, { ...why, approve: true });
+    const after = await ask(Staff.PersonAnswer, ops, `/staff/people/${id}`);
+    expect(after.person).toMatchObject({ driver: "approved", checked: ["licence", "insurance", "registration"] });
+    expect(after.actions[0]).toMatchObject({ kind: "approve_driver", before: "pending", after: "approved", reason: why.reason });
+    expect((await people(ops, "who=applicants")).some((p) => p.id === id)).toBe(false);
+  });
+});
+
 describe("permissions", () => {
   const id = "00000000-0000-4000-8000-000000000000";
   const CALLS: Array<[Permission, string, unknown]> = [
@@ -254,6 +316,12 @@ describe("permissions", () => {
     ["dispute.work", `/staff/disputes/${id}/reject`, why],
     ["refund.approve", `/staff/actions/${id}/decide`, { agree: true, decision: "Agreed" }],
     ["ride.refund", `/staff/actions/${id}/resume`, {}],
+    ["person.credit", `/staff/people/${id}/credit`, { ...why, amount: 500 }],
+    ["person.credit", `/staff/people/${id}/credit/resume`, {}],
+    ["person.suspend", `/staff/people/${id}/suspend`, why],
+    ["person.suspend", `/staff/people/${id}/restore`, { reason: "Settled" }],
+    ["driver.review", `/staff/people/${id}/documents`, { document: "licence" }],
+    ["driver.review", `/staff/people/${id}/decision`, { ...why, approve: true }],
   ];
   it.each(DemoRole.options)("%s may do only what the table says", async (as) => {
     const cookie = await enter(as);
@@ -262,7 +330,7 @@ describe("permissions", () => {
       // An unknown id answers "not_found" only to somebody who was let through.
       expect(await code(cookie, path, body), `${as} ${path}`).toBe(role.success && may(role.data, permission) ? "not_found" : "forbidden");
     }
-    for (const path of ["/staff/rides", "/staff/disputes"]) expect((await send(cookie, "GET", path)).status).toBe(role.success ? 200 : 403);
+    for (const path of ["/staff/rides", "/staff/disputes", "/staff/people"]) expect((await send(cookie, "GET", path)).status).toBe(role.success ? 200 : 403);
   });
 
   it("every role is refused something", () => {

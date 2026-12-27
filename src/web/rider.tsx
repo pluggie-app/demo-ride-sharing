@@ -231,8 +231,11 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
 function LastRide({ open }: { open: (trip: Api.TripView) => void }): JSX.Element | null {
   const { data } = useWork("last", () => get("/trips", Api.HistoryAnswer), 8000);
   const last = data?.trips.find((t) => over(t.status));
-  if (!last) return null;
+  const account = data && <AccountNotice account={data.account} />;
+  if (!last) return account;
   return (
+    <>
+    {account}
     <section class="last-ride" aria-label="Your last ride">
       <header>
         <h2>Your last ride</h2>
@@ -245,6 +248,28 @@ function LastRide({ open }: { open: (trip: Api.TripView) => void }): JSX.Element
       </Button>
       {last.status !== "unmatched" && <CasePanel key={last.id} tripId={last.id} party="rider" />}
     </section>
+    </>
+  );
+}
+
+/** What staff changed on the rider's account: credit to use, or a stop on new rides. */
+function AccountNotice({ account: a }: { account: Api.AccountView }): JSX.Element | null {
+  if (!a.suspended && a.credit === 0) return null;
+  return (
+    <>
+      {a.suspended && (
+        <section class="account account-stop" role="status">
+          <h2>Your account is paused</h2>
+          <p>{a.suspendNotice}</p>
+        </section>
+      )}
+      {a.credit > 0 && (
+        <section class="account" role="status">
+          <h2>{euros(a.credit)} ride credit</h2>
+          <p>{a.creditNotice || "Your next ride uses it first."}</p>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -398,6 +423,12 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
             </dt>
             <dd>{euros(trip.fare)}</dd>
           </div>
+          {trip.creditUsed > 0 && (
+            <div>
+              <dt>Paid with ride credit</dt>
+              <dd>−{euros(trip.creditUsed)}</dd>
+            </div>
+          )}
           <div>
             <dt>Of this, your driver earns</dt>
             <dd>{euros(trip.driverShare)}</dd>

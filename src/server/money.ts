@@ -20,7 +20,7 @@ export class Money {
         "/payments",
         {
           idempotencyKey: `wayfare-${trip.id}-${attempt}`,
-          amount: trip.data.fare,
+          amount: trip.data.fare - trip.data.credit_used,
           currency: CURRENCY,
           source: { service: "wayfare", ref: trip.id },
           method: trip.data.card === "approved" ? "fake:ok" : "fake:decline",
@@ -43,15 +43,20 @@ export class Money {
   }
 
   async bookFare(trip: Trip): Promise<void> {
-    const { scope, driver_key, simulated_driver, fare } = trip.data;
+    const { scope, driver_key, simulated_driver, fare, credit_used } = trip.data;
     const driver = this.driverAccount(scope, simulated_driver ? "" : driver_key);
     if (!simulated_driver) await this.open(driver);
     const split = shares(fare);
-    await this.post(`wayfare-fare-${trip.id}`, "Fare", [
-      { account: `wayfare:${side(scope)}:cash`, amount: -fare },
-      { account: driver, amount: split.driver },
-      { account: `wayfare:${side(scope)}:platform`, amount: split.platform },
-    ]);
+    await this.post(
+      `wayfare-fare-${trip.id}`,
+      "Fare",
+      [
+        { account: `wayfare:${side(scope)}:cash`, amount: credit_used - fare },
+        { account: `wayfare:${side(scope)}:credits`, amount: -credit_used },
+        { account: driver, amount: split.driver },
+        { account: `wayfare:${side(scope)}:platform`, amount: split.platform },
+      ].filter((e) => e.amount !== 0),
+    );
   }
 
   /** Gives part or all of a payment back. Answers with everything given back on it so far. */
@@ -80,6 +85,14 @@ export class Money {
         { account: `wayfare:${side(scope)}:refunds`, amount: -toRider - toDriver },
       ].filter((e) => e.amount !== 0),
     );
+  }
+
+  /** Books ride credit as owed to a rider until a ride uses it. */
+  async bookCredit(scope: string, idempotencyKey: string, amount: number): Promise<void> {
+    await this.post(idempotencyKey, "Ride credit", [
+      { account: `wayfare:${side(scope)}:refunds`, amount: -amount },
+      { account: `wayfare:${side(scope)}:credits`, amount },
+    ]);
   }
 
   async bookPayout(payout: PayoutData): Promise<void> {

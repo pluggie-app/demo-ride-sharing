@@ -38,6 +38,9 @@ export const permissionsOf = (role: StaffRole): Permission[] =>
 export const REFUND_LIMIT = 500;
 /** The most credit a support agent may give in one go. */
 export const CREDIT_LIMIT = 1000;
+/** The most a manager may give in one go. */
+export const CREDIT_MOST = 20_000;
+export const creditLimitOf = (role: StaffRole): number => (role === "ops" ? CREDIT_MOST : may(role, "person.credit") ? CREDIT_LIMIT : 0);
 
 export const DisputeStatus = z.enum(["open", "in_review", "waiting", "approval", "refunded", "adjusted", "rejected"]);
 export type DisputeStatus = z.infer<typeof DisputeStatus>;
