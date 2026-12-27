@@ -838,7 +838,7 @@
   color: inherit;
   font-weight: 750;
 }
-.check {
+.ledger-check {
   display: grid;
   gap: 10px;
 }

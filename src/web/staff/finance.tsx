@@ -95,7 +95,7 @@ export function FinancePage({ staff }: { staff: StaffView }): JSX.Element {
             <h2>Checked against the ledger</h2>
             {data.checks.length === 0 && <p class="muted">Sample rides are not booked in Pluggie Ledger. Drive a ride as the driver of this visit, and its account is compared here.</p>}
             {data.checks.map((c) => (
-              <div class="check" key={c.name}>
+              <div class="ledger-check" key={c.name}>
                 <dl class="sums">
                   <div>
                     <dt>{c.name}, from the rides</dt>
