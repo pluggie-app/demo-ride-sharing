@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-async function once<S extends z.ZodType>(method: string, path: string, schema: S, body?: unknown): Promise<z.infer<S>> {
+async function call<S extends z.ZodType>(method: string, path: string, schema: S, body?: unknown): Promise<z.infer<S>> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -27,19 +27,6 @@ async function once<S extends z.ZodType>(method: string, path: string, schema: S
   const failure = Api.Failure.safeParse(answer);
   if (failure.success) throw new ApiError(failure.data.error.code, failure.data.error.message);
   throw new ApiError("unavailable", "Wayfare is not answering right now. Try again in a moment.");
-}
-
-/** One tab refreshes at a time, because each refresh retires the token before it. */
-const refresh = (): Promise<unknown> => navigator.locks.request("wayfare-refresh", () => once("POST", "/refresh", Api.Done, {}));
-
-async function call<S extends z.ZodType>(method: string, path: string, schema: S, body?: unknown): Promise<z.infer<S>> {
-  try {
-    return await once(method, path, schema, body);
-  } catch (err) {
-    if (!(err instanceof ApiError) || err.code !== "session_stale") throw err;
-    await refresh();
-    return once(method, path, schema, body);
-  }
 }
 
 export const get = <S extends z.ZodType>(path: string, schema: S): Promise<z.infer<S>> => call("GET", path, schema);

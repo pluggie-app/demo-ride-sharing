@@ -60,7 +60,7 @@ ${page.unlisted ? '<meta name="robots" content="noindex">' : `<link rel="canonic
 <a class="brand" href="/" aria-label="Wayfare, home">${MARK}<span>Wayfare</span></a>
 ${page.app ? "" : `<button type="button" class="menu-button" popovertarget="menu">Menu</button>
 <nav id="menu" popover aria-label="Main">${NAV.map(link(page.path)).join("")}</nav>`}
-<div id="who">${link(page.path)(["/sign-in", "Sign in"])}<a class="button main small" href="/demo">Try the demo</a></div>
+<div id="who"><a class="button main small" href="/demo">Try the demo</a></div>
 </header>
 <main id="main">
 ${page.body}

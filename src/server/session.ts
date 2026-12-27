@@ -1,24 +1,14 @@
 import * as z from "zod";
 
 /** What the sealed cookie carries. The browser can neither read nor change it. */
-export const SessionData = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("account"),
-    accessToken: z.string(),
-    accessUntil: z.number(),
-    refreshToken: z.string(),
-  }),
-  z.object({
-    kind: z.literal("demo"),
-    scope: z.string(),
-    as: z.enum(["rider", "driver", "staff"]),
-    until: z.number(),
-  }),
-]);
+export const SessionData = z.object({
+  scope: z.string(),
+  as: z.enum(["rider", "driver", "staff"]),
+  until: z.number(),
+});
 export type SessionData = z.infer<typeof SessionData>;
 
 const COOKIE = "wayfare_session";
-const ACCOUNT_SECONDS = 30 * 24 * 60 * 60;
 export const DEMO_SECONDS = 12 * 60 * 60;
 
 const bytes = new TextEncoder();
@@ -52,8 +42,7 @@ export class Sessions {
     const sealed = new Uint8Array(
       await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await this.sealingKey(), bytes.encode(JSON.stringify(data))),
     );
-    const age = data.kind === "demo" ? DEMO_SECONDS : ACCOUNT_SECONDS;
-    return `${COOKIE}=${toText(iv)}.${toText(sealed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
+    return `${COOKIE}=${toText(iv)}.${toText(sealed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DEMO_SECONDS}`;
   }
 
   readonly cleared = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;

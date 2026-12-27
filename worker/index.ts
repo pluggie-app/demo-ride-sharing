@@ -1,5 +1,4 @@
 import * as z from "zod";
-import { pluggieAccounts } from "../src/server/accounts";
 import { createApi } from "../src/server/api";
 import { createGateway } from "../src/server/gateway";
 import { Rides } from "../src/server/rides";
@@ -7,7 +6,6 @@ import { Sessions } from "../src/server/session";
 
 const EnvSchema = z.object({
   PLUGGIE_API_URL: z.url(),
-  PLUGGIE_ENVIRONMENT_ID: z.uuid(),
   PLUGGIE_TOKEN: z.string().min(1),
   JOB_KEY: z.string().min(8),
 });
@@ -31,7 +29,6 @@ function app(env: Env): NonNullable<typeof ready> {
     rides,
     api: createApi({
       rides,
-      accounts: pluggieAccounts(cfg.PLUGGIE_API_URL, cfg.PLUGGIE_ENVIRONMENT_ID),
       sessions: new Sessions(`${cfg.JOB_KEY}:${cfg.PLUGGIE_TOKEN}`),
       allow: async (bucket, who) => (await limits[bucket].limit({ key: who })).success,
       log: (line) => console.error(line),

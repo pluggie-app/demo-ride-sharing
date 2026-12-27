@@ -20,9 +20,9 @@ export function Contact(): JSX.Element {
     return (
       <div class="sent" role="status">
         <h2 ref={thanks} tabIndex={-1}>
-          Your message is with the operators
+          Your message is saved
         </h2>
-        <p>They read it on their desk. Wayfare does not send email yet, so an answer comes from a person, not from us automatically.</p>
+        <p>The people who run this demonstration can read it. Wayfare does not send email, so no automatic answer follows. In a demo visit you can read it yourself, on the operator side.</p>
         <Button kind="quiet" onClick={() => setSent(false)}>
           Write another
         </Button>
@@ -37,7 +37,7 @@ export function Contact(): JSX.Element {
         <select id="f-topic" name="topic">
           <option value="ride">A ride</option>
           <option value="driver">Driving with Wayfare</option>
-          <option value="account">My account</option>
+          <option value="privacy">My data</option>
           <option value="other">Something else</option>
         </select>
       </div>

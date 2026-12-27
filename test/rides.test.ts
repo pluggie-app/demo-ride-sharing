@@ -27,9 +27,14 @@ const order = (requestKey = "request-1", card: TripRequest["card"] = "approved")
   card,
 });
 
+async function applicant(who: Actor): Promise<string> {
+  const { id } = await rides.person(who);
+  Object.assign(pluggie.rows.get("wf_people")?.get(id) ?? {}, { car: "A car", plate: "ABC", driver_status: "pending" });
+  return id;
+}
 async function driverOnline(key: string, scope = LIVE, at = place("station")): Promise<Actor> {
   const who = actor(key, scope);
-  await rides.apply(who, { name: key, car: "A car", plate: "ABC", tier: "go" });
+  await applicant(who);
   for (const row of pluggie.rows.get("wf_people")?.values() ?? []) if (row["person_key"] === key) row["driver_status"] = "approved";
   await rides.setOnline(who, at);
   return who;
@@ -137,7 +142,7 @@ describe("real drivers", () => {
 
   it("is not offered a trip nobody approved them for", async () => {
     const who = actor("eve");
-    await rides.apply(who, { name: "Eve", car: "A car", plate: "X1", tier: "go" });
+    await applicant(who);
     await expect(rides.setOnline(who, place("casino"))).rejects.toMatchObject({ code: "forbidden" });
     await expect(rides.driverDay(who)).rejects.toMatchObject({ code: "forbidden" });
   });
@@ -225,9 +230,9 @@ describe("staff", () => {
   it("alone can open the desk and approve", async () => {
     await expect(rides.desk(rider)).rejects.toMatchObject({ code: "forbidden" });
     const boss = await staffMember("boss");
-    const eve = await rides.apply(actor("eve"), { name: "Eve", car: "A car", plate: "X1", tier: "go" });
-    await expect(rides.decideDriver(actor("eve"), eve.id, true)).rejects.toMatchObject({ code: "forbidden" });
-    await rides.decideDriver(boss, eve.id, true);
+    const eve = await applicant(actor("eve"));
+    await expect(rides.decideDriver(actor("eve"), eve, true)).rejects.toMatchObject({ code: "forbidden" });
+    await rides.decideDriver(boss, eve, true);
     expect((await rides.setOnline(actor("eve"), place("casino"))).data.online_until).toBeGreaterThan(clock);
   });
 

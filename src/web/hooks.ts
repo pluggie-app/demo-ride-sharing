@@ -63,12 +63,12 @@ export function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
   return { data, error, reload, set };
 }
 
-export const NOBODY: Api.MeView = { signedIn: false, demo: null, name: "", email: "", staff: false, driver: null };
+export const NOBODY: Api.MeView = { demo: null, driver: null };
 export async function whoAmI(): Promise<Api.MeView> {
   try {
     return await get("/me", Api.MeView);
   } catch (err) {
-    if (err instanceof ApiError && err.code === "not_signed_in") return NOBODY;
+    if (err instanceof ApiError && err.code === "no_visit") return NOBODY;
     throw err;
   }
 }

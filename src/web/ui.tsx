@@ -86,7 +86,7 @@ export const Empty = ({ title, children }: { title: string; children?: Component
 interface FieldProps {
   label: string;
   name: string;
-  type?: "text" | "email" | "password";
+  type?: "text" | "email";
   autocomplete?: string;
   hint?: string;
   minLength?: number;
@@ -223,12 +223,31 @@ export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
       setBusy(false);
     });
   };
+  const leave = (): void => {
+    setBusy(true);
+    post("/demo/leave", Api.Done).then(
+      () => location.assign("/"),
+      (err: unknown) => {
+        setError(sentence(err));
+        setBusy(false);
+      },
+    );
+  };
   const words: Record<Api.DemoRole, string> = { rider: "Rider", driver: "Driver", staff: "Operator" };
   return (
     <div class="demo-bar">
-      <p>
-        <b>Demo visit.</b> <span>{error || "Only you see it. It is cleared after a day."}</span>
-      </p>
+      {error ? (
+        <p role="alert">
+          <strong>{error}</strong>
+        </p>
+      ) : (
+        <p>
+          <b>
+            Demo<span> visit.</span>
+          </b>{" "}
+          <span>Only you see it. It is cleared after a day.</span>
+        </p>
+      )}
       <div role="group" aria-label="View the demo as">
         {Api.DemoRole.options.map((r) => (
           <button key={r} type="button" aria-pressed={me.demo === r} disabled={busy} onClick={() => me.demo !== r && change(r)}>
@@ -236,6 +255,9 @@ export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
           </button>
         ))}
       </div>
+      <button type="button" disabled={busy} onClick={leave}>
+        Leave
+      </button>
     </div>
   );
 }
