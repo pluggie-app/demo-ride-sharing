@@ -95,7 +95,7 @@ export class FakePluggie implements Gateway {
 
   async svc<S extends z.ZodType>(service: string, method: string, path: string, body: unknown, schema: S): Promise<z.infer<S>> {
     await this.wait();
-    return schema.parse(this.route(`${method} /${service}${path.replace(`/${service}`, "")}`, body));
+    return schema.parse(this.route(`${method} /${service}${path}`, body));
   }
 
   private route(call: string, body: unknown): unknown {

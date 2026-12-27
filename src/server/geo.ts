@@ -36,7 +36,7 @@ export class Geo {
     const route = await this.gateway.svc(
       "geo",
       "POST",
-      "/geo/route",
+      "/route",
       { from, to },
       z.object({ distanceM: z.number(), durationS: z.number() }),
     );
@@ -49,7 +49,7 @@ export class Geo {
     const { candidates } = await this.gateway.svc(
       "geo",
       "POST",
-      "/geo/geocode",
+      "/geocode",
       { query },
       z.object({ candidates: z.array(Candidate) }),
     );
@@ -66,7 +66,7 @@ export class Geo {
     const { candidate } = await this.gateway.svc(
       "geo",
       "POST",
-      "/geo/reverse",
+      "/reverse",
       { at },
       z.object({ candidate: Candidate.nullable() }),
     );

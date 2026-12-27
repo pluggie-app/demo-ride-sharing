@@ -17,7 +17,7 @@ export class Money {
       const { payment } = await this.gateway.svc(
         "payments",
         "POST",
-        "/payments/payments",
+        "/payments",
         {
           idempotencyKey: `wayfare-${trip.id}-${attempt}`,
           amount: trip.data.fare,
@@ -39,7 +39,7 @@ export class Money {
   }
 
   private async open(key: string): Promise<void> {
-    await this.gateway.svc("ledger", "POST", "/ledger/accounts", { key, unit: LEDGER_UNIT, allowNegative: false }, z.unknown());
+    await this.gateway.svc("ledger", "POST", "/accounts", { key, unit: LEDGER_UNIT, allowNegative: false }, z.unknown());
   }
 
   async bookFare(trip: Trip): Promise<void> {
@@ -62,14 +62,14 @@ export class Money {
   }
 
   private async post(idempotencyKey: string, memo: string, entries: Array<{ account: string; amount: number }>): Promise<void> {
-    await this.gateway.svc("ledger", "POST", "/ledger/postings", { idempotencyKey, memo, entries }, z.unknown());
+    await this.gateway.svc("ledger", "POST", "/postings", { idempotencyKey, memo, entries }, z.unknown());
   }
 
   /** What the books owe a driver. A driver without a paid trip has no account yet. */
   async owed(scope: string, driverKey: string): Promise<number> {
     try {
       const key = encodeURIComponent(this.driverAccount(scope, driverKey));
-      const { posted } = await this.gateway.svc("ledger", "GET", `/ledger/accounts/${key}/balance`, undefined, z.object({ posted: z.number() }));
+      const { posted } = await this.gateway.svc("ledger", "GET", `/accounts/${key}/balance`, undefined, z.object({ posted: z.number() }));
       return posted;
     } catch (err) {
       if (err instanceof PluggieError && err.code === "E_NOT_FOUND") return 0;
