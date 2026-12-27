@@ -233,7 +233,10 @@ export const AuditFilter = RideFilter.pick({ q: true, page: true }).extend({
   from: z.enum(["all", "visit"]).default("all"),
 });
 export type AuditFilter = z.infer<typeof AuditFilter>;
-export const AuditAnswer = z.object({ now: z.number(), total: z.number(), page: z.number(), pages: z.number(), actions: z.array(ActionView) });
+/** `decides` marks a manager's answer to money that support asked for. */
+export const AuditLine = ActionView.extend({ decides: z.boolean() });
+export type AuditLine = z.infer<typeof AuditLine>;
+export const AuditAnswer = z.object({ now: z.number(), total: z.number(), page: z.number(), pages: z.number(), actions: z.array(AuditLine) });
 export type AuditAnswer = z.infer<typeof AuditAnswer>;
 
 /** A rider's or driver's own case, as they may see it. */

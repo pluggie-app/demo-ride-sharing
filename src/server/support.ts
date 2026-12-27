@@ -82,7 +82,7 @@ export class Support {
   }
 
   /** The hourly clean-up of finished demo visits. */
-  sweepDemo(): Promise<number> {
+  sweepDemo(): Promise<{ removed: number; left: number }> {
     return this.records.sweep(this.now() - DEMO_LIFE_MS);
   }
 

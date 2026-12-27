@@ -50,6 +50,6 @@ export default {
     return new URL(request.url).pathname.startsWith("/api/") ? app(env).api(request) : env.ASSETS.fetch(request);
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await app(env).support.sweepDemo();
+    console.log(JSON.stringify(await app(env).support.sweepDemo()));
   },
 };

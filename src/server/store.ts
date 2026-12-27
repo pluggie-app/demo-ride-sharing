@@ -75,6 +75,10 @@ export class Collection<S extends z.ZodType<object>> {
     }
   }
 
+  async count(): Promise<number> {
+    return (await this.gateway.mcp("count_entries", { collection: this.name }, z.object({ count: z.number() }))).count;
+  }
+
   async remove(id: string): Promise<void> {
     await this.gateway.mcp("delete_entry", { collection: this.name, id }, z.unknown());
   }

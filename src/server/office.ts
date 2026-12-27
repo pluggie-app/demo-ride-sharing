@@ -212,15 +212,15 @@ export class Office {
   // Audit trail
 
   /** Everything staff did, newest first. What riders and drivers sent themselves is on their case, not here. */
-  async audit(actor: StaffActor, filter: AuditFilter): Promise<{ total: number; page: number; pages: number; actions: Held<ActionData>[] }> {
+  async audit(actor: StaffActor, filter: AuditFilter): Promise<{ total: number; page: number; pages: number; actions: Audited[] }> {
     mustBe(actor, "audit.read");
     const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = (await this.records.all(actor, "actions")).filter(({ data: a, row }) => {
+    const found = (await this.records.all(actor, "actions")).flatMap(audited).sort((a, b) => b.data.at - a.data.at).filter(({ data: a, row }) => {
       if (a.actor_role === "rider" || a.actor_role === "driver") return false;
       if (filter.role !== "all" && a.actor_role !== filter.role) return false;
       if (filter.about !== "all" && !ABOUT[filter.about].includes(a.kind)) return false;
       if (filter.from === "visit" && row === null) return false;
-      const text = `${a.actor_name} ${a.decided_by} ${a.target_label} ${a.reason} ${a.notice}`.toLowerCase();
+      const text = `${a.actor_name} ${a.target_label} ${a.reason} ${a.notice}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
     const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
@@ -228,6 +228,17 @@ export class Office {
     return { total: found.length, page, pages, actions: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
   }
 }
+
+/** One line of the audit trail. `decides` marks a manager's answer to money that support asked for. */
+export interface Audited extends Held<ActionData> {
+  decides: boolean;
+}
+const audited = (asked: Held<ActionData>): Audited[] => {
+  const { decided_by, decided_at, decision } = asked.data;
+  const lines: Audited[] = [{ ...asked, decides: false }];
+  if (decided_by) lines.push({ ...asked, data: { ...asked.data, actor_role: "ops", actor_name: decided_by, at: decided_at, reason: decision }, decides: true });
+  return lines;
+};
 
 const ABOUT: Record<Exclude<AuditFilter["about"], "all">, readonly ActionData["kind"][]> = {
   money: ["correct_fare", "refund", "adjust_driver", "credit", "pay_out"],

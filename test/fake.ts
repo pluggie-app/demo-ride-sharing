@@ -68,6 +68,8 @@ export class FakePluggie implements Gateway {
         if (by) found.sort((x, y) => (Number(x.data[by.field]) - Number(y.data[by.field])) * (by.dir === "asc" ? 1 : -1));
         return { entries: found.slice(0, a.limit) };
       }
+      case "count_entries":
+        return { count: rows.size };
       case "get_entry":
         return { id: a.id, data: need() };
       case "create_entry": {
