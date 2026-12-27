@@ -10,7 +10,7 @@ import { useClock, useLoaded, usePolling } from "./hooks";
 import { LiveMap, type Pin } from "./map";
 import { PlaceField, type Spot } from "./place-field";
 import { pointAlong, stepAt, type Path, type Streets, type Turn } from "./streets";
-import { Button, Empty, Field, Icon, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useForm, when } from "./ui";
+import { Button, Empty, Field, Icon, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useForm, useTopOn, when } from "./ui";
 
 export function DriverApp({ me, streets }: { me: Api.MeView; streets: Streets }): JSX.Element {
   const [driver, setDriver] = useState(me.driver);
@@ -181,6 +181,7 @@ function Shift({ first, streets }: { first: Api.DriverView; streets: Streets }):
   else if (driver.online) pins.push({ id: "car", kind: "car", label: "Your car", lat: parked.lat, lng: parked.lng });
 
   const ended = day.ended?.status === "completed" && day.ended.id !== seenEnd && now - day.ended.endedAt < 120_000 ? day.ended : null;
+  const panel = useTopOn(`${tab}${driver.online}${trip?.id ?? ""}${trip?.status ?? ""}`);
   let body: JSX.Element;
   if (tab === "earnings") body = <Earnings />;
   else if (trip?.status === "searching")
@@ -257,7 +258,7 @@ function Shift({ first, streets }: { first: Api.DriverView; streets: Streets }):
         approach={trip?.status === "to_pickup" ? leg : null}
         fit={`${trip?.id ?? ""}${trip?.status ?? ""}${driver.online}${trip ? "" : parked.lat}`}
       />
-      <section class="panel" aria-label="Your shift">
+      <section class="panel" aria-label="Your shift" ref={panel}>
         <div class="tabs" role="group" aria-label="Show">
           <button type="button" aria-pressed={tab === "drive"} onClick={() => setTab("drive")}>
             Drive
@@ -288,7 +289,7 @@ interface OfferProps {
 function Offer({ trip, now, busy, accept, decline }: OfferProps): JSX.Element {
   const left = Math.max(0, trip.offerExpiresAt - now);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [trip.id]);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [trip.id]);
   return (
     <div class="offer">
       <div class="plate">

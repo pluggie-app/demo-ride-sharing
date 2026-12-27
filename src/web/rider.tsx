@@ -9,7 +9,7 @@ import { useClock, useLoaded, usePolling } from "./hooks";
 import { LiveMap, type Pin } from "./map";
 import { PlaceField, type Spot } from "./place-field";
 import { pointAlong, type Path, type Streets } from "./streets";
-import { Button, DemoButtons, Dialog, Empty, Icon, Loading, Problem, STATUS_WORDS, Stars, Temp, TripLine, euros, km, mins, when } from "./ui";
+import { Button, DemoButtons, Dialog, Empty, Icon, Loading, Problem, STATUS_WORDS, Stars, Temp, TripLine, euros, km, mins, useTopOn, when } from "./ui";
 
 const PLAN = "wayfare-plan";
 export const keepPlan = (from: Spot, to: Spot, tier: Tier): void => sessionStorage.setItem(PLAN, JSON.stringify({ from, to, tier }));
@@ -148,6 +148,7 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
   if (b) pins.push({ id: "to", kind: "to", label: `Drop-off: ${b.label}`, lat: b.lat, lng: b.lng });
   if (live?.car) pins.push({ id: "car", kind: "car", label: "Your car", ...live.car });
 
+  const panelBox = useTopOn(`${trip?.id ?? ""}${trip?.status ?? ""}`);
   let panel: JSX.Element;
   if (!checked) panel = error ? <Problem text={error} /> : <Loading label="Looking for your trip" />;
   else if (trip) panel = <LiveTrip trip={trip} now={now} left={live?.left ?? 0} act={act} again={again} />;
@@ -208,7 +209,7 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
         fit={`${trip?.id ?? ""}${trip && !over(trip.status) ? trip.status : ""}${a?.lat ?? ""}${b?.lat ?? ""}`}
         onTap={(at) => void pickOnMap(at)}
       />
-      <section class="panel" aria-label="Your ride">
+      <section class="panel" aria-label="Your ride" ref={panelBox}>
         {panel}
         {checked && error && <Problem text={error} />}
       </section>
@@ -258,7 +259,7 @@ function LiveTrip({ trip, now, left, act, again }: LiveTripProps): JSX.Element {
   const simulated = trip.driver?.simulated ?? false;
   if (over(trip.status)) return <Receipt trip={trip} act={act} again={again} />;
   const words = {
-    searching: "Finding your driver",
+    searching: "Asking drivers nearby",
     to_pickup: `Arriving in ${mins(left)}`,
     waiting: "Your car is here",
     on_trip: `${mins(left)} to go`,
@@ -278,7 +279,7 @@ function LiveTrip({ trip, now, left, act, again }: LiveTripProps): JSX.Element {
       {trip.status === "searching" && (
         <p class="hint">
           {now - trip.requestedAt < SIMULATED_AFTER_MS + 2000
-            ? "Asking the nearest drivers first."
+            ? "The nearest driver is asked first."
             : "If nobody answers, a simulated driver takes the trip."}
         </p>
       )}

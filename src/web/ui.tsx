@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Api from "../shared/api";
 import type { Turn } from "./streets";
@@ -238,4 +238,11 @@ export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
       </div>
     </div>
   );
+}
+
+/** Brings a panel back to its top when what it shows changes. */
+export function useTopOn(key: string): RefObject<HTMLElement | null> {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.scrollTo(0, 0), [key]);
+  return panel;
 }

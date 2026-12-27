@@ -4,7 +4,7 @@ import { inServiceArea, metresBetween, type LatLng } from "../shared/geo";
 import { RideError } from "../core/errors";
 
 const Point = z.object({ lat: z.number(), lng: z.number() });
-const Address = z.object({ line1: z.string().nullish(), city: z.string().nullish() });
+const Address = z.object({ line1: z.string().nullish(), city: z.string().nullish(), country: z.string().nullish() });
 const Candidate = z.object({ location: Point, address: Address, label: z.string() });
 
 export interface Route {
@@ -55,7 +55,7 @@ export class Geo {
     );
     const seen = new Set<string>();
     return candidates
-      .filter((c) => inServiceArea(c.location))
+      .filter((c) => inServiceArea(c.location) && (c.address.country ?? "MC") === "MC")
       .map(toPlace)
       .filter((p) => !seen.has(`${p.name}|${p.area}`) && seen.add(`${p.name}|${p.area}`))
       .slice(0, 6);

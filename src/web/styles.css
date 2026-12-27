@@ -1099,11 +1099,17 @@ body.app .top {
   width: 15px;
   opacity: 0.8;
 }
-.maplibregl-ctrl-attrib {
-  color: #14201c;
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 85%, transparent);
 }
 .maplibregl-ctrl-attrib a {
-  color: #14201c;
+  color: inherit;
+}
+.sent {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
 }
 @media (max-width: 859px) {
   .workspace,
