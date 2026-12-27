@@ -2,7 +2,7 @@
 
 Wayfare is a ride-hailing product for Monaco: a public site, a rider app with a live map, a driver app with turn-by-turn steps, and an operator desk. It is built on [Pluggie](https://pluggie.app), and it is a demonstration: every payment is a test payment and no real car comes.
 
-- **Live:** https://wayfare-rides.partners-0a6.workers.dev
+- **Live:** https://wayfare.pluggie.app
 - **Quickest look:** press "Try as a rider". There is no sign-up. You get a private demo visit, switch between rider, driver and operator in the yellow bar, and disturb nobody. A clearly marked simulated driver takes the trip.
 
 ## What Pluggie does here
