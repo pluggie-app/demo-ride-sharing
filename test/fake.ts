@@ -1,349 +1,189 @@
-import type { z } from "zod";
-import { PluggieError, type Gateway } from "../src/ride/gateway";
-import { haversineKm } from "../src/ride/geo";
-import { ZONE, DRIVERS } from "../src/requests";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { RideError } from "../src/core/errors";
+import type { Accounts, Identity, SignedIn } from "../src/server/accounts";
+import { PluggieError, type Gateway } from "../src/server/gateway";
+import { metresBetween } from "../src/shared/geo";
+import { PLACES } from "../src/shared/places";
 
-interface Row {
-  id: string;
-  data: Record<string, unknown>;
-}
-interface Agent {
-  id: string;
-  status: "online" | "offline";
-  tags: string[];
-  activeTask?: string;
-  lat?: number;
-  lng?: number;
-}
-interface Task {
-  id: string;
-  status: "searching" | "offered" | "assigned" | "completed" | "cancelled" | "expired";
-  stage: string | null;
-  agent?: string;
-  pickup: { lat: number; lng: number };
-  requiredTags: string[];
-}
-interface Offer {
-  id: string;
-  task: string;
-  agent: string;
-  status: "pending" | "accepted" | "declined" | "withdrawn";
-}
-const STAGES = ["arrived", "in_progress"];
-const MAX_OFFERS = 3;
-
-interface Where {
+type Data = Record<string, unknown>;
+interface Clause {
   field: string;
   op: string;
   value: unknown;
 }
 
-/** An in-memory Pluggie: content tools and the services the ride flow calls. */
-export class FakeGateway implements Gateway {
-  readonly rows: Record<string, Row[]> = { zones: [], drivers: [], trips: [], ratings: [] };
-  readonly sent: Array<{ template: string; userId: string; variables: Record<string, string> }> =
-    [];
-  readonly postings: Array<{ entries: Array<{ account: string; amount: number }> }> = [];
-  readonly payments: Array<{ amount: number; status: string }> = [];
-  readonly messages: string[] = [];
-  readonly agents = new Map<string, Agent>();
-  readonly tasks = new Map<string, Task>();
-  readonly offers: Offer[] = [];
-  private next = 1;
+const UNIQUE = new Set(["request_key", "person_key", "payout_key"]);
+const OPS: Record<string, (have: unknown, want: unknown) => boolean> = {
+  eq: (a, b) => a === b,
+  ne: (a, b) => a !== undefined && a !== b,
+  in: (a, b) => (b as unknown[]).includes(a),
+  gt: (a, b) => Number(a) > Number(b),
+  gte: (a, b) => Number(a) >= Number(b),
+  lt: (a, b) => Number(a) < Number(b),
+  lte: (a, b) => Number(a) <= Number(b),
+};
 
-  constructor(opts: { online?: readonly string[] } = {}) {
-    const online = opts.online ?? DRIVERS.map((d) => d.handle);
-    this.rows.zones?.push({ id: "z1", data: { ...ZONE } });
-    for (const d of DRIVERS) {
-      this.rows.drivers?.push({ id: `d-${d.handle}`, data: { ...d } });
-      this.agents.set(d.handle, {
-        id: d.handle,
-        status: online.includes(d.handle) ? "online" : "offline",
-        tags: [d.tier],
-        lat: d.lat,
-        lng: d.lng,
-      });
-    }
+const Point = z.object({ lat: z.number(), lng: z.number() });
+const Args = z.object({
+  collection: z.string(),
+  id: z.string().default(""),
+  data: z.record(z.string(), z.unknown()).default({}),
+  where: z.array(z.custom<Clause>()).default([]),
+  if: z.array(z.custom<Clause>()).default([]),
+  orderBy: z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional(),
+  limit: z.number().default(100),
+});
+const Posting = z.object({ idempotencyKey: z.string(), entries: z.array(z.object({ account: z.string(), amount: z.number() })) });
+
+/** Pluggie in memory: the same tools and routes, answering the way the real ones do. */
+export class FakePluggie implements Gateway {
+  readonly rows = new Map<string, Map<string, Data>>();
+  readonly balances = new Map<string, number>();
+  readonly posted = new Set<string>();
+  readonly charged = new Map<string, string>();
+  constructor(private readonly wait: () => Promise<void> = () => Promise.resolve()) {
+    for (const side of ["live", "demo"])
+      for (const name of ["cash", "platform", "paid-out", "simulated-driver"]) this.balances.set(`wayfare:${side}:${name}`, 0);
   }
 
-  /** Stands in for the Dispatch clock: a task nobody took within its wait expires. */
-  expire(taskId: string): void {
-    const t = this.task(taskId);
-    for (const o of this.offers)
-      if (o.task === t.id && o.status === "pending") o.status = "withdrawn";
-    t.status = "expired";
+  async mcp<S extends z.ZodType>(tool: string, args: Record<string, unknown>, schema: S): Promise<z.infer<S>> {
+    await this.wait();
+    return schema.parse(structuredClone(this.tool(tool, Args.parse(args))));
   }
 
-  private task(id: string): Task {
-    const t = this.tasks.get(id);
-    if (!t) throw new PluggieError("fake", 404, "E_NOT_FOUND", `no task ${id}`);
-    return t;
-  }
-
-  private conflict(detail: string): never {
-    throw new PluggieError("fake", 409, "E_CONFLICT", detail);
-  }
-
-  /** The nearest free online agent with the tags that was never offered this task gets an offer. */
-  private offerTask(t: Task): void {
-    if (t.status !== "searching") return;
-    if (this.offers.filter((o) => o.task === t.id).length >= MAX_OFFERS) return;
-    const asked = new Set(this.offers.filter((o) => o.task === t.id).map((o) => o.agent));
-    const next = [...this.agents.values()]
-      .filter(
-        (a) =>
-          a.status === "online" &&
-          !a.activeTask &&
-          !asked.has(a.id) &&
-          a.lat !== undefined &&
-          a.lng !== undefined &&
-          t.requiredTags.every((tag) => a.tags.includes(tag)),
-      )
-      .sort(
-        (x, y) =>
-          haversineKm(t.pickup, { lat: x.lat ?? 0, lng: x.lng ?? 0 }) -
-          haversineKm(t.pickup, { lat: y.lat ?? 0, lng: y.lng ?? 0 }),
-      )[0];
-    if (!next) return;
-    this.offers.push({ id: `offer-${this.next++}`, task: t.id, agent: next.id, status: "pending" });
-    t.status = "offered";
-  }
-
-  private taskOut(t: Task) {
-    return { id: t.id, status: t.status, stage: t.stage, agent: t.agent ?? null };
-  }
-
-  private dispatchSvc(method: string, fullPath: string, b: Record<string, unknown>): unknown {
-    const [path = "", query = ""] = fullPath.split("?");
-    const q = new URLSearchParams(query);
-    const [, kind, id, action] = path.split("/");
-    if (kind === "agents") {
-      if (method === "GET" && !id)
-        return {
-          items: [...this.agents.values()].map((a) => ({
-            id: a.id,
-            status: a.status,
-            activeTask: a.activeTask ?? null,
-          })),
-        };
-      const handle = decodeURIComponent(id ?? "");
-      if (method === "PUT") {
-        const old = this.agents.get(handle);
-        const agent: Agent = {
-          ...old,
-          id: handle,
-          status: b.status === "offline" ? "offline" : "online",
-          tags: b.tags as string[],
-        };
-        this.agents.set(handle, agent);
-        for (const t of this.tasks.values()) this.offerTask(t);
-        return { id: handle, status: agent.status, activeTask: agent.activeTask ?? null };
-      }
-      const agent = this.agents.get(handle);
-      if (!agent) throw new PluggieError("fake", 404, "E_NOT_FOUND", `no agent ${handle}`);
-      if (method === "GET")
-        return { id: agent.id, status: agent.status, activeTask: agent.activeTask ?? null };
-      agent.lat = Number(b.lat);
-      agent.lng = Number(b.lng);
-      for (const t of this.tasks.values()) this.offerTask(t);
-      return { agent: { id: agent.id }, task: null, live: false };
-    }
-    if (kind === "tasks") {
-      if (method === "POST" && !id) {
-        const pickup = b.pickup as { lat: number; lng: number };
-        const t: Task = {
-          id: `task-${this.next++}`,
-          status: "searching",
-          stage: null,
-          pickup,
-          requiredTags: (b.requiredTags as string[] | undefined) ?? [],
-        };
-        this.tasks.set(t.id, t);
-        this.offerTask(t);
-        return this.taskOut(t);
-      }
-      if (method === "GET" && !id)
-        return {
-          items: [...this.tasks.values()]
-            .filter((t) => !q.get("status") || t.status === q.get("status"))
-            .map((t) => this.taskOut(t)),
-        };
-      const t = this.task(decodeURIComponent(id ?? ""));
-      if (method === "GET") return this.taskOut(t);
-      if (action === "cancel") {
-        if (["completed", "cancelled", "expired"].includes(t.status))
-          this.conflict(`task is ${t.status}`);
-        for (const o of this.offers)
-          if (o.task === t.id && o.status === "pending") o.status = "withdrawn";
-        const holder = t.agent ? this.agents.get(t.agent) : undefined;
-        if (holder) delete holder.activeTask;
-        t.status = "cancelled";
-        return this.taskOut(t);
-      }
-      if (action === "advance") {
-        if (t.status !== "assigned") this.conflict("task is not assigned");
-        const at = t.stage === null ? -1 : STAGES.indexOf(t.stage);
-        if (STAGES[at + 1] !== b.to) this.conflict(`cannot advance to ${String(b.to)}`);
-        t.stage = String(b.to);
-        return this.taskOut(t);
-      }
-      if (action === "complete") {
-        if (t.status !== "assigned" || t.stage !== "in_progress")
-          this.conflict("task is not in progress");
-        const holder = t.agent ? this.agents.get(t.agent) : undefined;
-        if (holder) delete holder.activeTask;
-        t.status = "completed";
-        return this.taskOut(t);
-      }
-    }
-    if (kind === "offers") {
-      if (method === "GET")
-        return {
-          items: this.offers.filter(
-            (o) =>
-              (!q.get("agent") || o.agent === q.get("agent")) &&
-              (!q.get("status") || o.status === q.get("status")) &&
-              (!q.get("task") || o.task === q.get("task")),
-          ),
-        };
-      const o = this.offers.find((x) => x.id === decodeURIComponent(id ?? ""));
-      if (!o) throw new PluggieError("fake", 404, "E_NOT_FOUND", "no such offer");
-      if (o.status !== "pending" || o.agent !== b.agent) this.conflict("the offer is settled");
-      const t = this.task(o.task);
-      if (action === "decline") {
-        o.status = "declined";
-        t.status = "searching";
-        this.offerTask(t);
-        return { offer: o };
-      }
-      o.status = "accepted";
-      for (const other of this.offers)
-        if (other.task === t.id && other.status === "pending") other.status = "withdrawn";
-      t.status = "assigned";
-      t.agent = o.agent;
-      const agent = this.agents.get(o.agent);
-      if (agent) agent.activeTask = t.id;
-      return { offer: o, task: this.taskOut(t) };
-    }
-    throw new Error(`fake: unsupported dispatch ${method} ${fullPath}`);
-  }
-
-  private table(name: unknown): Row[] {
-    const t = typeof name === "string" ? this.rows[name] : undefined;
-    if (!t) throw new PluggieError("fake", 404, "E_NOT_FOUND", `no collection ${String(name)}`);
-    return t;
-  }
-
-  private matches(row: Row, where: Where[] = []): boolean {
-    return where.every((w) => {
-      const v = row.data[w.field];
-      if (w.op === "eq") return v === w.value;
-      if (w.op === "in") return Array.isArray(w.value) && w.value.includes(v);
-      throw new Error(`fake: unsupported op ${w.op}`);
-    });
-  }
-
-  async mcp<S extends z.ZodType>(
-    tool: string,
-    args: Record<string, unknown>,
-    schema: S,
-  ): Promise<z.infer<S>> {
-    const t = this.table(args.collection);
-    const where = args.where as Where[] | undefined;
-    const find = (): Row => {
-      const r = t.find((x) => x.id === args.id);
-      if (!r) throw new PluggieError(tool, 404, "E_NOT_FOUND", "no such entry");
-      return r;
+  private tool(tool: string, a: z.infer<typeof Args>): unknown {
+    const rows = this.rows.get(a.collection) ?? new Map<string, Data>();
+    this.rows.set(a.collection, rows);
+    const holds = (row: Data, where: Clause[]): boolean => where.every((c) => OPS[c.op]?.(row[c.field], c.value) ?? false);
+    const need = (): Data => {
+      const row = rows.get(a.id);
+      if (!row) throw new PluggieError(tool, 422, "E_NOT_FOUND", "no such entry");
+      return row;
     };
-    let out: unknown;
     switch (tool) {
-      case "create_entry": {
-        const row = { id: `${args.collection}-${this.next++}`, data: { ...(args.data as object) } };
-        t.push(row);
-        out = structuredClone(row);
-        break;
+      case "query_entries": {
+        const by = a.orderBy;
+        const found = [...rows].filter(([, d]) => holds(d, a.where)).map(([id, data]) => ({ id, data }));
+        if (by) found.sort((x, y) => (Number(x.data[by.field]) - Number(y.data[by.field])) * (by.dir === "asc" ? 1 : -1));
+        return { entries: found.slice(0, a.limit) };
       }
       case "get_entry":
-        out = structuredClone(find());
-        break;
-      case "update_entry":
-        Object.assign(find().data, args.data);
-        out = structuredClone(find());
-        break;
-      case "update_entry_if": {
-        const row = find();
-        if (!this.matches(row, args.if as Where[]))
-          throw new PluggieError(tool, 409, "E_CONFLICT", "condition failed");
-        Object.assign(row.data, args.data);
-        out = structuredClone(row);
-        break;
+        return { id: a.id, data: need() };
+      case "create_entry": {
+        for (const [field, value] of Object.entries(a.data))
+          if (UNIQUE.has(field) && [...rows.values()].some((r) => r[field] === value))
+            throw new PluggieError(tool, 422, "E_VALIDATION", `${field}: value already exists`);
+        const id = randomUUID();
+        rows.set(id, { ...a.data });
+        return { id };
       }
-      case "query_entries":
-        out = { entries: structuredClone(t.filter((r) => this.matches(r, where))), hasMore: false };
-        break;
-      case "count_entries":
-        out = { count: t.filter((r) => this.matches(r, where)).length };
-        break;
+      case "update_entry":
+        rows.set(a.id, { ...need(), ...a.data });
+        return { id: a.id };
+      case "update_entry_if":
+        if (!holds(need(), a.if)) throw new PluggieError(tool, 422, "E_CONFLICT", "re-read and retry");
+        rows.set(a.id, { ...need(), ...a.data });
+        return { id: a.id };
+      case "delete_entry":
+        rows.delete(a.id);
+        return { deleted: a.id };
       default:
-        throw new Error(`fake: unsupported tool ${tool}`);
+        throw new Error(`the fake has no tool ${tool}`);
     }
-    return schema.parse(out);
   }
 
-  async svc<S extends z.ZodType>(
-    service: string,
-    method: string,
-    path: string,
-    body: unknown,
-    schema: S,
-  ): Promise<z.infer<S>> {
-    const b = (body ?? {}) as Record<string, unknown>;
-    let out: unknown;
-    if (service === "notify" && path === "/send") {
-      this.sent.push({
-        template: String(b.template),
-        userId: (b.to as { userId: string }).userId,
-        variables: b.variables as Record<string, string>,
-      });
-      out = { messages: [] };
-    } else if (service === "notify" && path.startsWith("/inbox/")) {
-      const user = decodeURIComponent(path.slice(7));
-      out = {
-        items: this.sent
-          .filter((s) => s.userId === user)
-          .map((s, i) => ({ id: String(i), title: s.template, body: "" })),
-      };
-    } else if (service === "payments" && path === "/payments") {
-      this.payments.push({ amount: Number(b.amount), status: "requires_confirmation" });
-      out = { payment: { id: `pay-${this.payments.length}`, status: "requires_confirmation" } };
-    } else if (service === "payments" && path.endsWith("/confirm")) {
-      const p = this.payments.at(-1);
-      if (p) p.status = "succeeded";
-      out = { payment: { id: "pay-1", status: "succeeded" } };
-    } else if (service === "ledger" && path === "/postings") {
-      this.postings.push({ entries: b.entries as Array<{ account: string; amount: number }> });
-      out = { posting: { id: "post-1" } };
-    } else if (service === "ledger" && path.endsWith("/balance")) {
-      const acct = path.split("/")[2] ?? "";
-      const posted = this.postings
-        .flatMap((p) => p.entries)
-        .filter((e) => e.account === acct)
-        .reduce((n, e) => n + e.amount, 0);
-      out = { posted, available: posted };
-    } else if (service === "chat" && path === "/conversations") {
-      out = { conversation: { id: "chat-1" } };
-    } else if (service === "chat" && method === "POST") {
-      this.messages.push(String(b.body));
-      out = { message: { id: "m1" } };
-    } else if (service === "chat" && method === "GET") {
-      out = {
-        items: this.messages.map((m, i) => ({ id: String(i), body: m, senderId: "rider:amira" })),
-      };
-    } else if (service === "dispatch") {
-      out = this.dispatchSvc(method, path, b);
-    } else {
-      throw new Error(`fake: unsupported ${service} ${method} ${path}`);
+  async svc<S extends z.ZodType>(service: string, method: string, path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+    await this.wait();
+    return schema.parse(this.route(`${method} /${service}${path.replace(`/${service}`, "")}`, body));
+  }
+
+  private route(call: string, body: unknown): unknown {
+    if (call === "POST /geo/route") {
+      const { from, to } = z.object({ from: Point, to: Point }).parse(body);
+      const distanceM = metresBetween(from, to) * 1.5;
+      return { distanceM, durationS: distanceM / 6 };
     }
-    return schema.parse(out);
+    if (call === "POST /geo/geocode") {
+      const { query } = z.object({ query: z.string() }).parse(body);
+      const hits = PLACES.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+      return { candidates: hits.map((p) => ({ location: { lat: p.lat, lng: p.lng }, address: {}, label: `${p.name}, ${p.area}, Monaco` })) };
+    }
+    if (call === "POST /geo/reverse") {
+      const { at } = z.object({ at: Point }).parse(body);
+      const near = [...PLACES].sort((a, b) => metresBetween(a, at) - metresBetween(b, at))[0];
+      return { candidate: near ? { location: at, address: {}, label: `Near ${near.name}, ${near.area}, Monaco` } : null };
+    }
+    if (call === "POST /payments/payments") {
+      const p = z.object({ idempotencyKey: z.string(), method: z.string() }).parse(body);
+      if (p.method === "fake:decline") throw new PluggieError(call, 402, "E_PAYMENT_DECLINED", "card declined");
+      const id = this.charged.get(p.idempotencyKey) ?? randomUUID();
+      this.charged.set(p.idempotencyKey, id);
+      return { payment: { id, status: "succeeded" } };
+    }
+    if (call === "POST /ledger/accounts") {
+      const { key } = z.object({ key: z.string() }).parse(body);
+      this.balances.set(key, this.balances.get(key) ?? 0);
+      return {};
+    }
+    if (call === "POST /ledger/postings") {
+      const p = Posting.parse(body);
+      if (p.entries.reduce((s, e) => s + e.amount, 0) !== 0) throw new PluggieError(call, 422, "E_VALIDATION", "unbalanced");
+      if (this.posted.has(p.idempotencyKey)) return {};
+      for (const e of p.entries) {
+        const have = this.balances.get(e.account);
+        if (have === undefined) throw new PluggieError(call, 404, "E_NOT_FOUND", e.account);
+        if (have + e.amount < 0 && !e.account.endsWith(":cash")) throw new PluggieError(call, 422, "E_LEDGER_INSUFFICIENT", e.account);
+      }
+      for (const e of p.entries) this.balances.set(e.account, (this.balances.get(e.account) ?? 0) + e.amount);
+      this.posted.add(p.idempotencyKey);
+      return {};
+    }
+    const balance = /^GET \/ledger\/accounts\/(.+)\/balance$/.exec(call);
+    if (balance?.[1]) {
+      const posted = this.balances.get(decodeURIComponent(balance[1]));
+      if (posted === undefined) throw new PluggieError(call, 404, "E_NOT_FOUND", "no account");
+      return { posted };
+    }
+    throw new Error(`the fake has no route ${call}`);
+  }
+}
+
+/** Pluggie Auth in memory. Passwords live as long as the test. */
+export class FakeAccounts implements Accounts {
+  private readonly users = new Map<string, Identity & { password: string }>();
+  private readonly access = new Map<string, Identity>();
+  private readonly refreshes = new Map<string, Identity>();
+  constructor(private readonly now: () => number = Date.now) {}
+
+  private open({ id, email, name }: Identity): SignedIn {
+    const identity = { id, email, name };
+    const tokens = { accessToken: randomUUID(), refreshToken: randomUUID(), accessUntil: this.now() + 600_000 };
+    this.access.set(tokens.accessToken, identity);
+    this.refreshes.set(tokens.refreshToken, identity);
+    return { identity, tokens };
+  }
+  async signUp(email: string, password: string, name: string): Promise<SignedIn> {
+    if (this.users.has(email)) throw new RideError("email_taken");
+    const user = { id: randomUUID(), email, name, password };
+    this.users.set(email, user);
+    return this.open(user);
+  }
+  async signIn(email: string, password: string): Promise<SignedIn> {
+    const user = this.users.get(email);
+    if (!user || user.password !== password) throw new RideError("wrong_credentials");
+    return this.open(user);
+  }
+  async refresh(refreshToken: string): Promise<SignedIn> {
+    const who = this.refreshes.get(refreshToken);
+    if (!who) throw new RideError("not_signed_in");
+    this.refreshes.delete(refreshToken);
+    return this.open(who);
+  }
+  async signOut(refreshToken: string): Promise<void> {
+    this.refreshes.delete(refreshToken);
+  }
+  async verify(accessToken: string): Promise<Identity | null> {
+    return this.access.get(accessToken) ?? null;
   }
 }
