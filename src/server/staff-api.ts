@@ -7,6 +7,7 @@ import * as Staff from "../shared/staff";
 import { json, payoutView, tripView, type Call, type Handler } from "./api";
 import { RideError } from "../core/errors";
 import type { HeldPerson, PeopleDesk, PersonSums } from "./people-desk";
+import type { Office } from "./office";
 import type { Held } from "./records";
 import { isSampleId } from "./sample";
 import { leftToRefund, rideLabel, type Case, type Support } from "./support";
@@ -116,13 +117,14 @@ export function caseView({ dispute: { data: d }, messages }: Case, party: "rider
 export interface StaffDeps {
   support: Support;
   desk: PeopleDesk;
+  office: Office;
   read: <S extends z.ZodType>(request: Request, schema: S) => Promise<z.infer<S>>;
   asStaff: (call: Call) => StaffActor;
   now: () => number;
 }
 
 /** The staff panel's calls. Each asks the core, which refuses what the role may not do. */
-export function staffRoutes({ support, desk, read, asStaff, now }: StaffDeps): Record<string, Handler> {
+export function staffRoutes({ support, desk, office, read, asStaff, now }: StaffDeps): Record<string, Handler> {
   const done = (): Response => json({ ok: true });
   const money = (a: Held<ActionData>): Response => json({ state: a.data.state } satisfies z.infer<typeof Staff.MoneyAnswer>);
 
@@ -216,6 +218,46 @@ export function staffRoutes({ support, desk, read, asStaff, now }: StaffDeps): R
       await support.reject(actor, c.id, await read(c.request, Staff.WhyInput));
       return done();
     },
+    "GET /staff/overview": async (c) => {
+      const { active, ...rest } = await office.overview(asStaff(c));
+      return json({ now: now(), ...rest, active: active.map((r) => staffRide(r)) } satisfies Staff.OverviewAnswer);
+    },
+    "GET /staff/finance": async (c) => {
+      const actor = asStaff(c);
+      const [{ payouts, ...rest }, own] = await Promise.all([office.finance(actor), desk.idsOf(actor)]);
+      const rows = payouts.map((p) => ({ ...payoutView(p.id, p.data), sample: isSampleId(p.id), driverId: personId(p.data.driver_key, own) }));
+      return json({ now: now(), ...rest, payouts: rows } satisfies Staff.FinanceAnswer);
+    },
+    "POST /staff/payouts/:id/pay": async (c) => {
+      const actor = asStaff(c);
+      await office.payOut(actor, c.id, (await read(c.request, Staff.PayInput)).reason);
+      return done();
+    },
+    "GET /staff/messages": async (c) => {
+      const messages = (await office.messages(asStaff(c))).map(({ id, data: m, answer }) => ({
+        id,
+        sample: isSampleId(id),
+        name: m.name,
+        email: m.email,
+        topic: m.topic,
+        body: m.body,
+        sentAt: m.sent_at,
+        handled: answer && { by: answer.data.actor_name, at: answer.data.at, note: answer.data.reason },
+      }));
+      return json({ now: now(), messages } satisfies Staff.MessagesAnswer);
+    },
+    "POST /staff/messages/:id/close": async (c) => {
+      const actor = asStaff(c);
+      await office.closeMessage(actor, c.id, (await read(c.request, Staff.ReasonInput)).reason);
+      return done();
+    },
+    "GET /staff/audit": async (c) => {
+      const filter = Staff.AuditFilter.safeParse(Object.fromEntries(c.url.searchParams));
+      if (!filter.success) throw new RideError("bad_request");
+      const found = await office.audit(asStaff(c), filter.data);
+      return json({ ...found, now: now(), actions: found.actions.map(actionView) } satisfies Staff.AuditAnswer);
+    },
+
     "GET /staff/people": async (c) => {
       const filter = Staff.PeopleFilter.safeParse(Object.fromEntries(c.url.searchParams));
       if (!filter.success) throw new RideError("bad_request");

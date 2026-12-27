@@ -9,10 +9,10 @@ Wayfare is a ride-hailing product for Monaco: a public site, a rider app with a 
 
 | Service | Used for |
 |---|---|
-| Content | Trips, people, payouts and messages, in four typed collections |
+| Content | Trips, people, payouts, messages, disputes and staff actions, in six typed collections |
 | Geo | Distance and duration of a trip, which set the fare |
-| Payments | One test payment for each trip |
-| Ledger | A double-entry posting for each paid trip and each payout |
+| Payments | One test payment for each trip, and the refunds staff give |
+| Ledger | A double-entry posting for each paid trip, refund, driver adjustment, ride credit and payout |
 
 What was missing, and what the app does about it, is in [GAPS.md](GAPS.md).
 

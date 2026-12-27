@@ -169,7 +169,7 @@ const terms = doc(
 );
 
 const SERVICES: [string, string][] = [
-  ["Content", "Trips, people, payouts and messages, as typed collections. A trip changes only if nobody changed it first, so two drivers can never both get it."],
+  ["Content", "Trips, people, payouts, messages, disputes and staff actions, as typed collections. A trip changes only if nobody changed it first, so two drivers can never both get it."],
   ["Geo", "Address search, street names for a tapped point, and the distance and time each fare is based on."],
   ["Payments", "One test payment for each finished trip."],
   ["Ledger", `Double-entry books. Each paid fare is split ${share} to ${PLATFORM_PERCENT} between driver and Wayfare, and each payout is booked against it.`],

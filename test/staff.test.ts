@@ -5,9 +5,10 @@ import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { isSampleId } from "../src/server/sample";
 import { Sessions } from "../src/server/session";
+import { Office } from "../src/server/office";
 import { PeopleDesk } from "../src/server/people-desk";
 import { Support } from "../src/server/support";
-import { DemoRole, DriverAnswer, HistoryAnswer, TripAnswer } from "../src/shared/api";
+import { DemoRole, DriverAnswer, EarningsAnswer, HistoryAnswer, TripAnswer } from "../src/shared/api";
 import { shares } from "../src/shared/fares";
 import * as Staff from "../src/shared/staff";
 import { FakePluggie } from "./fake";
@@ -23,7 +24,7 @@ beforeEach(() => {
   pluggie = new FakePluggie(() => new Promise((r) => setTimeout(r, 3)));
   const rides = new Rides(pluggie, now);
   const support = Support.over(pluggie, rides, now);
-  api = createApi({ rides, support, desk: PeopleDesk.over(pluggie, support, now), sessions: new Sessions("k".repeat(40)), now });
+  api = createApi({ rides, support, desk: PeopleDesk.over(pluggie, support, now), office: Office.over(pluggie, support, now), sessions: new Sessions("k".repeat(40)), now });
 });
 
 const send = (cookie: string, method: string, path: string, body?: unknown): Promise<Response> =>
@@ -300,6 +301,92 @@ describe("people", () => {
   });
 });
 
+/** A visit whose own driver drove a rider and asked for the money. */
+async function drivenRide(): Promise<{ driver: string; share: number }> {
+  const rider = await enter("rider");
+  const driver = await enter("driver", rider);
+  await post(driver, "/driver/online", { at: RIDE.from });
+  const { trip } = TripAnswer.parse(await post(rider, "/trips", { ...RIDE, requestKey: "request-7" }));
+  for (const step of ["accept", "arrive", "start", "complete"]) {
+    await post(driver, `/driver/trips/${trip?.id}/${step}`);
+    clock += 60_000;
+  }
+  await post(driver, "/driver/payouts");
+  return { driver, share: shares(trip?.fare ?? 0).driver };
+}
+
+describe("the office", () => {
+  it("the books add up to zero, and agree with the ledger about the visit's own driver", async () => {
+    const { driver, share } = await drivenRide();
+    const finance = await enter("finance", driver);
+    const before = await ask(Staff.FinanceAnswer, finance, "/staff/finance");
+    expect(before.lines.reduce((sum, l) => sum + l.amount, 0)).toBe(0);
+    expect(before.checks).toEqual([{ name: expect.any(String) as string, rides: share, ledger: share }]);
+    const mine = before.payouts.find((p) => !p.sample);
+    expect(mine).toMatchObject({ amount: share, status: "requested" });
+    clock += 1000;
+    const answers = await Promise.all([1, 2].map(() => code(finance, `/staff/payouts/${mine?.id}/pay`)));
+    expect(answers).toContain("ok");
+    expect(pluggie.balances.get("wayfare:demo:paid-out")).toBe(share);
+    const after = await ask(Staff.FinanceAnswer, finance, "/staff/finance");
+    expect(after.lines.reduce((sum, l) => sum + l.amount, 0)).toBe(0);
+    expect(after.checks).toMatchObject([{ rides: 0, ledger: 0 }]);
+    expect((await ask(EarningsAnswer, driver, "/driver/earnings")).payouts).toMatchObject([{ status: "paid", amount: share }]);
+    expect(await code(finance, `/staff/payouts/${mine?.id}/pay`)).toBe("conflict");
+    const { actions } = await ask(Staff.AuditAnswer, finance, "/staff/audit?from=visit");
+    expect(actions).toMatchObject([{ kind: "pay_out", state: "done", role: "finance", before: "requested", after: "paid", toRider: share }]);
+  });
+
+  it("finishes a payout that stopped half way, once", async () => {
+    const { driver, share } = await drivenRide();
+    const finance = await enter("finance", driver);
+    const mine = (await ask(Staff.FinanceAnswer, finance, "/staff/finance")).payouts.find((p) => !p.sample);
+    const svc = pluggie.svc.bind(pluggie);
+    pluggie.svc = (service, method, path, body, schema) => (path === "/postings" ? Promise.reject(new Error("no answer")) : svc(service, method, path, body, schema));
+    expect((await send(finance, "POST", `/staff/payouts/${mine?.id}/pay`, {})).status).toBeGreaterThanOrEqual(500);
+    pluggie.svc = svc;
+    expect(await code(finance, `/staff/payouts/${mine?.id}/pay`)).toBe("ok");
+    expect(pluggie.balances.get("wayfare:demo:paid-out")).toBe(share);
+    expect((await ask(Staff.AuditAnswer, finance, "/staff/audit?from=visit")).total).toBe(1);
+  });
+
+  it("a sample payout is marked for this visit only and books nothing", async () => {
+    const finance = await enter("finance");
+    const sample = (await ask(Staff.FinanceAnswer, finance, "/staff/finance")).payouts.find((p) => p.status === "requested");
+    await post(finance, `/staff/payouts/${sample?.id}/pay`);
+    const after = await ask(Staff.FinanceAnswer, finance, "/staff/finance");
+    expect(after.payouts.find((p) => p.id === sample?.id)).toMatchObject({ status: "paid", sample: true });
+    expect(after.lines.reduce((sum, l) => sum + l.amount, 0)).toBe(0);
+    expect(pluggie.balances.get("wayfare:demo:paid-out")).toBe(0);
+    const other = await ask(Staff.FinanceAnswer, await enter("finance"), "/staff/finance");
+    expect(other.payouts.find((p) => p.id === sample?.id)?.status).toBe("requested");
+  });
+
+  it("the overview counts the same rides as the ride list, and names only work the role can do", async () => {
+    const ops = await enter("ops");
+    const seen = await ask(Staff.OverviewAnswer, ops, "/staff/overview");
+    expect(seen.today.rides).toBe((await ask(Staff.RidesAnswer, ops, "/staff/rides?period=day")).total);
+    expect(seen.active.length).toBe((await ask(Staff.RidesAnswer, ops, "/staff/rides?state=active")).total);
+    expect(seen.days).toHaveLength(7);
+    expect(seen.needs.map((n) => n.kind)).toEqual(["late", "unowned", "approval", "applicant", "message", "unpaid"].filter((k) => seen.needs.some((n) => n.kind === k)));
+    const finance = await ask(Staff.OverviewAnswer, await enter("finance"), "/staff/overview");
+    expect(finance.needs.map((n) => n.kind)).toContain("payout");
+    expect(finance.needs.map((n) => n.kind)).not.toContain("approval");
+  });
+
+  it("a contact message is handled once, and only its own visit and staff see it", async () => {
+    const rider = await enter("rider");
+    await post(rider, "/messages", { name: "Test Rider", email: "rider@example.com", topic: "ride", body: "Where is my umbrella?" });
+    const support = await enter("support", rider);
+    const mine = (await ask(Staff.MessagesAnswer, support, "/staff/messages")).messages.find((m) => !m.sample);
+    expect(mine?.handled).toBeNull();
+    await post(support, `/staff/messages/${mine?.id}/close`, { reason: "Called back." });
+    expect(await code(support, `/staff/messages/${mine?.id}/close`, { reason: "Again." })).toBe("conflict");
+    expect((await ask(Staff.MessagesAnswer, support, "/staff/messages")).messages.find((m) => !m.sample)?.handled).toMatchObject({ note: "Called back." });
+    expect((await ask(Staff.MessagesAnswer, await enter("support"), "/staff/messages")).messages.every((m) => m.sample && !m.handled)).toBe(true);
+  });
+});
+
 describe("permissions", () => {
   const id = "00000000-0000-4000-8000-000000000000";
   const CALLS: Array<[Permission, string, unknown]> = [
@@ -322,6 +409,17 @@ describe("permissions", () => {
     ["person.suspend", `/staff/people/${id}/restore`, { reason: "Settled" }],
     ["driver.review", `/staff/people/${id}/documents`, { document: "licence" }],
     ["driver.review", `/staff/people/${id}/decision`, { ...why, approve: true }],
+    ["payout.pay", `/staff/payouts/${id}/pay`, {}],
+    ["message.work", `/staff/messages/${id}/close`, { reason: "Called back" }],
+  ];
+  const READS: Array<[Permission, string]> = [
+    ["ride.read", "/staff/rides"],
+    ["dispute.read", "/staff/disputes"],
+    ["person.read", "/staff/people"],
+    ["overview.read", "/staff/overview"],
+    ["finance.read", "/staff/finance"],
+    ["message.work", "/staff/messages"],
+    ["audit.read", "/staff/audit"],
   ];
   it.each(DemoRole.options)("%s may do only what the table says", async (as) => {
     const cookie = await enter(as);
@@ -330,7 +428,7 @@ describe("permissions", () => {
       // An unknown id answers "not_found" only to somebody who was let through.
       expect(await code(cookie, path, body), `${as} ${path}`).toBe(role.success && may(role.data, permission) ? "not_found" : "forbidden");
     }
-    for (const path of ["/staff/rides", "/staff/disputes", "/staff/people"]) expect((await send(cookie, "GET", path)).status).toBe(role.success ? 200 : 403);
+    for (const [permission, path] of READS) expect((await send(cookie, "GET", path)).status, `${as} ${path}`).toBe(role.success && may(role.data, permission) ? 200 : 403);
   });
 
   it("every role is refused something", () => {

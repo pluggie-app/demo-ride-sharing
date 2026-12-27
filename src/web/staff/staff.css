@@ -300,6 +300,12 @@
   gap: 16px;
   align-items: start;
 }
+.split-page.finance {
+  grid-template-columns: minmax(0, 1fr) 430px;
+}
+.grid.payouts td {
+  vertical-align: middle;
+}
 .split-main,
 .split-side {
   display: grid;
@@ -710,6 +716,183 @@
   text-align: right;
 }
 
+.to-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.to-do a {
+  display: block;
+  padding: 8px 14px 6px;
+  border-left: 5px solid var(--temp);
+  border-radius: 3px;
+  background: var(--paper);
+  color: inherit;
+  text-decoration: none;
+}
+.to-do a:hover {
+  background: var(--wash);
+}
+.to-do b {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+.to-do .to-do-late {
+  border-color: var(--bad);
+}
+.now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  height: 440px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.now .map {
+  position: relative;
+  grid-area: auto;
+}
+.now-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-left: 1px solid var(--line);
+}
+.now-list header {
+  padding: 14px 16px 10px;
+}
+.now-list ul {
+  overflow-y: auto;
+}
+.now-none {
+  padding: 0 16px;
+}
+.now-list li a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  padding: 9px 16px 7px;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.now-list li a:hover {
+  background: var(--wash);
+}
+.now-list :focus-visible {
+  outline-offset: -3px;
+}
+.now-list .chip {
+  font-size: 0.8125rem;
+}
+.day-page {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+}
+.day-page .card {
+  align-content: start;
+}
+.numbers {
+  width: 100%;
+  border-collapse: collapse;
+}
+.numbers :is(th, td) {
+  padding: 7px 0 5px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+.numbers :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.numbers th {
+  white-space: normal;
+}
+.numbers tbody th {
+  font-weight: 500;
+}
+.numbers tbody td:nth-child(2) {
+  font-weight: 700;
+}
+.numbers td:nth-child(3) {
+  color: var(--muted);
+}
+.numbers tr:last-child > * {
+  border-bottom: 0;
+}
+.books tbody :is(td:nth-child(2), td:nth-child(3)) {
+  color: inherit;
+  font-weight: 650;
+}
+.books small {
+  display: block;
+}
+.books tbody tr:last-child > * {
+  border-bottom: 1.5px solid var(--ink);
+}
+.books tfoot > tr > * {
+  color: inherit;
+  font-weight: 750;
+}
+.check {
+  display: grid;
+  gap: 10px;
+}
+.key {
+  display: flex;
+  gap: 18px;
+}
+.key span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--good);
+}
+.key .key-lost::before {
+  background: var(--edge);
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.week li {
+  display: grid;
+}
+.bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 190px;
+  margin-bottom: 6px;
+}
+.bar b {
+  flex: 0 0 auto;
+}
+.bar i {
+  flex-shrink: 1;
+  border-radius: 3px;
+}
+.bar-good {
+  background: var(--good);
+}
+.bar-lost {
+  background: var(--edge);
+}
+.grid .on {
+  display: block;
+}
+
 @media (max-width: 1400px) {
   .grid.person-rides :is(th, td):nth-child(4) {
     display: none;
@@ -754,6 +937,7 @@
     grid-column: 1 / -1;
   }
   .split-page,
+  .split-page.finance,
   .case-page {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -851,5 +1035,47 @@
   }
   .grid.cases td:nth-child(8) {
     display: none;
+  }
+  .now {
+    grid-template: 300px auto / minmax(0, 1fr);
+    height: auto;
+  }
+  .now-list {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .now-list ul {
+    max-height: 330px;
+  }
+  .day-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .to-do a {
+    padding: 6px 10px 4px;
+  }
+  .numbers :is(th, td) {
+    padding-left: 8px;
+  }
+  .week {
+    gap: 5px;
+  }
+  .bar {
+    height: 140px;
+  }
+  .grid.payouts td:nth-child(4) {
+    grid-area: 1 / 2;
+  }
+  .grid.payouts td:nth-child(3) {
+    display: none;
+  }
+  .grid.audit td {
+    grid-column: 1 / -1;
+  }
+  .grid.audit td:nth-child(2) {
+    grid-area: 1 / 1;
+    font-weight: 650;
+  }
+  .grid.audit td:nth-child(1) {
+    grid-area: 1 / 2;
   }
 }

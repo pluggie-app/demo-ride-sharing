@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { createApi } from "../src/server/api";
+import { Office } from "../src/server/office";
 import { PeopleDesk } from "../src/server/people-desk";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
@@ -31,6 +32,7 @@ const api = createApi({
   rides,
   support,
   desk: PeopleDesk.over(pluggie, support),
+  office: Office.over(pluggie, support),
   sessions: new Sessions("a session key for this computer only"),
   log: (line) => console.error(line),
 });

@@ -215,21 +215,28 @@ const Plain = ({ moment }: { moment: Moment }): JSX.Element => (
     {moment.text && <p>{moment.text}</p>}
   </>
 );
-function Did({ action: a }: { action: ActionView }): JSX.Element {
+/** The money an action moved, or else what was there before and after it. */
+export function Change({ action: a }: { action: ActionView }): JSX.Element | null {
+  const money = a.kind === "credit" ? `${euros(a.toRider)} ride credit` : a.kind === "pay_out" ? `${euros(a.toRider)} to the driver` : moneyWords(a.toRider, a.toDriver);
+  if (money) return <p class="moved">{money}</p>;
   const change = changeOf(a);
+  return (
+    change && (
+      <p>
+        {change.before && <s>{change.before}</s>} {change.after && <b>{change.after}</b>}
+      </p>
+    )
+  );
+}
+
+function Did({ action: a }: { action: ActionView }): JSX.Element {
   const fromPerson = a.role === "rider" || a.role === "driver";
-  const money = a.kind === "credit" ? `${euros(a.toRider)} ride credit` : moneyWords(a.toRider, a.toDriver);
   return (
     <>
       <h3>
         {actionTitle(a)} <span class="by">{fromPerson ? a.name : `${a.name}, ${ROLE_WORDS[a.role as keyof typeof ROLE_WORDS] ?? a.role}`}</span>
       </h3>
-      {money && <p class="moved">{money}</p>}
-      {!money && change && (
-        <p>
-          {change.before && <s>{change.before}</s>} {change.after && <b>{change.after}</b>}
-        </p>
-      )}
+      <Change action={a} />
       {a.reason && <p>{a.reason}</p>}
       {a.notice && !fromPerson && a.kind !== "note" && (
         <p class="said">

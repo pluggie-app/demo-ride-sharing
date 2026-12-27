@@ -170,6 +170,72 @@ export const PersonAnswer = z.object({
 });
 export type PersonAnswer = z.infer<typeof PersonAnswer>;
 
+export const NEEDS = ["late", "unowned", "approval", "applicant", "payout", "message", "unpaid"] as const;
+export type NeedKind = (typeof NEEDS)[number];
+/** One day of 24 hours that starts at `from`. */
+export const DayView = z.object({
+  from: z.number(),
+  rides: z.number(),
+  finished: z.number(),
+  cancelled: z.number(),
+  unmatched: z.number(),
+  fares: z.number(),
+  commission: z.number(),
+  refunded: z.number(),
+  /** From the request to the car at the door, on average. */
+  waitS: z.number(),
+});
+export type DayView = z.infer<typeof DayView>;
+export const OverviewAnswer = z.object({
+  now: z.number(),
+  today: DayView,
+  before: DayView,
+  days: z.array(DayView),
+  active: z.array(StaffRide),
+  idle: z.array(z.object({ id: z.string(), name: z.string(), lat: z.number(), lng: z.number() })),
+  needs: z.array(z.object({ kind: z.enum(NEEDS), count: z.number() })),
+});
+export type OverviewAnswer = z.infer<typeof OverviewAnswer>;
+
+/** Positive is what the company holds or spent, negative what it owes or earned, so the lines sum to zero. */
+export const LedgerLine = z.object({ account: z.enum(["cards", "refunds", "commission", "drivers", "paid_out", "credit"]), amount: z.number() });
+export type LedgerLine = z.infer<typeof LedgerLine>;
+export const PayoutRow = PayoutView.extend({ sample: z.boolean(), driverId: z.string() });
+export type PayoutRow = z.infer<typeof PayoutRow>;
+export const FinanceAnswer = z.object({
+  now: z.number(),
+  taken: z.number(),
+  paidRides: z.number(),
+  lines: z.array(LedgerLine),
+  payouts: z.array(PayoutRow),
+  checks: z.array(z.object({ name: z.string(), rides: z.number(), ledger: z.number() })),
+});
+export type FinanceAnswer = z.infer<typeof FinanceAnswer>;
+export const PayInput = z.object({ reason: z.string().trim().max(500).default("") });
+
+export const MessageRow = z.object({
+  id: z.string(),
+  sample: z.boolean(),
+  name: z.string(),
+  email: z.string(),
+  topic: z.string(),
+  body: z.string(),
+  sentAt: z.number(),
+  handled: z.object({ by: z.string(), at: z.number(), note: z.string() }).nullable(),
+});
+export type MessageRow = z.infer<typeof MessageRow>;
+export const MessagesAnswer = z.object({ now: z.number(), messages: z.array(MessageRow) });
+export type MessagesAnswer = z.infer<typeof MessagesAnswer>;
+
+export const AuditFilter = RideFilter.pick({ q: true, page: true }).extend({
+  role: z.enum(["all", "support", "ops", "finance"]).default("all"),
+  about: z.enum(["all", "money", "rides", "disputes", "people", "messages"]).default("all"),
+  from: z.enum(["all", "visit"]).default("all"),
+});
+export type AuditFilter = z.infer<typeof AuditFilter>;
+export const AuditAnswer = z.object({ now: z.number(), total: z.number(), page: z.number(), pages: z.number(), actions: z.array(ActionView) });
+export type AuditAnswer = z.infer<typeof AuditAnswer>;
+
 /** A rider's or driver's own case, as they may see it. */
 export const CaseView = z.object({
   reason: DisputeReason,
