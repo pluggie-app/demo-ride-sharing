@@ -10,8 +10,8 @@
   "scripts": {
     "apply": "bash scripts/setup.sh",
     "seed": "tsx --env-file=.env src/seed.ts",
-    "dev": "npx --yes wrangler@4.165.0 dev",
-    "deploy": "npx --yes wrangler@4.165.0 deploy",
+    "dev": "cf dev",
+    "deploy": "cf deploy",
     "ride": "tsx --env-file=.env src/ride-once.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -23,9 +23,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.0",
+    "cf": "^1.3.0",
     "oxlint": "1.99.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }
