@@ -9,6 +9,7 @@ export default defineConfig({
     compatibilityDate: "2026-08-01",
     entrypoint,
     assets: { runWorkerFirst: ["/api/*"], htmlHandling: "drop-trailing-slash", notFoundHandling: "404-page" },
+    observability: { logs: { enabled: true, invocationLogs: false } },
     triggers: [triggers.scheduled({ schedule: "17 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
