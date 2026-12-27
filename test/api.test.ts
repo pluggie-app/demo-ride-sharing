@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
+import { Support } from "../src/server/support";
 import { MeView, TripAnswer } from "../src/shared/api";
 import { FakePluggie } from "./fake";
 
@@ -12,7 +13,9 @@ const site = "https://wayfare.test";
 beforeEach(() => {
   clock = 1_800_000_000_000;
   const now = () => clock;
-  api = createApi({ rides: new Rides(new FakePluggie(), now), sessions: new Sessions("k".repeat(40)), now });
+  const pluggie = new FakePluggie();
+  const rides = new Rides(pluggie, now);
+  api = createApi({ rides, support: Support.over(pluggie, rides, now), sessions: new Sessions("k".repeat(40)), now });
 });
 
 const send = (method: string, path: string, body?: unknown, cookie = "", headers: Record<string, string> = {}): Promise<Response> =>
@@ -37,7 +40,7 @@ describe("a demo visit", () => {
     const res = await send("POST", "/demo", { as: "rider" });
     expect(res.headers.get("set-cookie")).toMatch(/HttpOnly; Secure; SameSite=Lax/);
     const cookie = cookieOf(res);
-    expect(MeView.parse(await (await send("GET", "/me", undefined, cookie)).json())).toEqual({ demo: "rider", driver: null });
+    expect(MeView.parse(await (await send("GET", "/me", undefined, cookie)).json())).toEqual({ demo: "rider", driver: null, staff: null });
     const forged = `${cookie.slice(0, -4)}AAAA`;
     expect((await send("GET", "/trip", undefined, forged)).status).toBe(401);
     expect((await send("POST", "/demo/leave", {}, cookie)).headers.get("set-cookie")).toMatch(/Max-Age=0/);
@@ -58,7 +61,7 @@ describe("a demo visit", () => {
 });
 
 describe("the door", () => {
-  it.each(["GET /trip", "GET /trips", "GET /driver", "GET /driver/earnings", "GET /desk"])("%s needs a visit", async (call) => {
+  it.each(["GET /trip", "GET /trips", "GET /driver", "GET /driver/earnings", "GET /staff/rides"])("%s needs a visit", async (call) => {
     const [method = "", path = ""] = call.split(" ");
     expect((await send(method, path)).status).toBe(401);
   });
@@ -66,7 +69,7 @@ describe("the door", () => {
   it("keeps riders out of the driver and staff areas, whatever they send", async () => {
     const rider = cookieOf(await send("POST", "/demo", { as: "rider" }));
     expect((await send("GET", "/driver", undefined, rider)).status).toBe(403);
-    expect((await send("GET", "/desk", undefined, rider, { "x-role": "staff" })).status).toBe(403);
+    expect((await send("GET", "/staff/rides", undefined, rider, { "x-role": "ops" })).status).toBe(403);
   });
 
   it("refuses other sites and broken bodies", async () => {
@@ -77,15 +80,15 @@ describe("the door", () => {
   });
 });
 
-it("a demo visit rides, and its own operator sees it", async () => {
+it("a demo visit rides, and its own support agent sees it", async () => {
   const rider = cookieOf(await send("POST", "/demo", { as: "rider" }));
   const made = TripAnswer.parse(await (await send("POST", "/trips", trip, rider)).json()).trip;
   expect(made?.status).toBe("searching");
   clock += 60 * 60_000 / 20;
   const later = TripAnswer.parse(await (await send("GET", `/trips/${made?.id}`, undefined, rider)).json()).trip;
   expect(later?.driver?.simulated).toBe(true);
-  const staff = cookieOf(await send("POST", "/demo", { as: "staff" }, rider));
-  const desk = await send("GET", "/desk", undefined, staff);
+  const staff = cookieOf(await send("POST", "/demo", { as: "support" }, rider));
+  const desk = await send("GET", "/staff/rides", undefined, staff);
   expect(desk.status).toBe(200);
   expect(await desk.text()).toContain(made?.id ?? "none");
 });

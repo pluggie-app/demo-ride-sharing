@@ -6,11 +6,12 @@ import { TIER_INFO } from "../shared/fares";
 import { inServiceArea, type LatLng } from "../shared/geo";
 import { PLACES } from "../shared/places";
 import { get, post, sentence } from "./api";
+import { CasePanel } from "./case";
 import { useClock, useLoaded, usePolling } from "./hooks";
 import { LiveMap, type Pin } from "./map";
 import { PlaceField, type Spot } from "./place-field";
 import { pointAlong, stepAt, type Path, type Streets, type Turn } from "./streets";
-import { Button, Empty, Icon, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useTopOn, when } from "./ui";
+import { Button, Empty, Icon, Dialog, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useTopOn, when } from "./ui";
 
 export function DriverApp({ me, streets }: { me: Api.MeView; streets: Streets }): JSX.Element {
   if (!me.driver)
@@ -142,7 +143,7 @@ function Shift({ first, streets }: { first: Api.DriverView; streets: Streets }):
   if (here) pins.push({ id: "car", kind: "car", label: "Your car", ...here });
   else if (driver.online) pins.push({ id: "car", kind: "car", label: "Your car", lat: parked.lat, lng: parked.lng });
 
-  const ended = day.ended?.status === "completed" && day.ended.id !== seenEnd && now - day.ended.endedAt < 120_000 ? day.ended : null;
+  const ended = day.ended && (day.ended.status === "completed" || day.ended.cancelledByStaff) && day.ended.id !== seenEnd && now - day.ended.endedAt < 120_000 ? day.ended : null;
   const panel = useTopOn(`${tab}${driver.online}${trip?.id ?? ""}${trip?.status ?? ""}`);
   let body: JSX.Element;
   if (tab === "earnings") body = <Earnings />;
@@ -157,18 +158,31 @@ function Shift({ first, streets }: { first: Api.DriverView; streets: Streets }):
       />
     );
   else if (trip && leg) body = <Drive trip={trip} leg={leg} done={done} busy={busy} step={step} gps={useGps} />;
+  else if (ended?.status === "cancelled")
+    body = (
+      <>
+        <div class="plate still">
+          <p>Ride cancelled</p>
+          <h1>Support cancelled this ride</h1>
+        </div>
+        <TripLine trip={ended} />
+        {ended.cancelNotice && <p class="told">{ended.cancelNotice}</p>}
+        <Button onClick={() => setSeenEnd(ended.id)}>Next trip</Button>
+      </>
+    );
   else if (ended)
     body = (
       <>
         <div class="plate still">
           <p>Trip finished</p>
-          <h1>{euros(ended.driverShare)} earned</h1>
+          <h1>{euros(ended.driverShare + ended.driverAdjustment)} earned</h1>
         </div>
         <TripLine trip={ended} />
         <p class="hint">
           <Temp>Test payment</Temp> {euros(ended.fare)} fare, {euros(ended.fare - ended.driverShare)} kept by Wayfare.
         </p>
         <Button onClick={() => setSeenEnd(ended.id)}>Next trip</Button>
+        <CasePanel tripId={ended.id} party="driver" />
       </>
     );
   else if (driver.online)
@@ -353,7 +367,12 @@ function Earnings(): JSX.Element {
   const books = useLoaded(() => get("/driver/earnings", Api.EarningsAnswer));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState("");
+  usePolling(async () => {
+    if (books.data && !busy) await books.reload();
+  }, 8000);
   const e = books.data;
+  const shown = e?.trips.find((t) => t.id === open);
   if (books.error) return <Problem text={books.error} retry={() => void books.reload()} />;
   if (!e) return <Loading label="Loading your earnings" />;
   const ask = async (): Promise<void> => {
@@ -374,7 +393,7 @@ function Earnings(): JSX.Element {
         <p>Ready to be paid out</p>
         <h1>{euros(e.owed)}</h1>
       </div>
-      {e.requested > 0 && <p>{euros(e.requested)} is waiting for the operator to pay it.</p>}
+      {e.requested > 0 && <p>{euros(e.requested)} is waiting for finance to pay it.</p>}
       <Button busy={busy} disabled={e.owed <= 0 || e.requested > 0} onClick={() => void ask()}>
         Ask for a payout
       </Button>
@@ -393,13 +412,16 @@ function Earnings(): JSX.Element {
             {e.trips.map((t) => (
               <li key={t.id}>
                 <span>
-                  {t.from.label} to {t.to.label}
+                  <button type="button" class="link" onClick={() => setOpen(t.id)}>
+                    {t.from.label} to {t.to.label}
+                  </button>
                   <small>
                     {when(t.endedAt)}
                     {t.payment !== "paid" && ", fare not paid yet"}
+                    {t.driverAdjustment !== 0 && `, ${t.driverAdjustment > 0 ? "+" : "−"}${euros(Math.abs(t.driverAdjustment))} by support`}
                   </small>
                 </span>
-                <b>{euros(t.driverShare)}</b>
+                <b>{euros(t.driverShare + t.driverAdjustment)}</b>
               </li>
             ))}
           </ul>
@@ -420,6 +442,36 @@ function Earnings(): JSX.Element {
             ))}
           </ul>
         </>
+      )}
+      {shown && (
+        <Dialog title="Trip" onClose={() => setOpen("")}>
+          <TripLine trip={shown} />
+          <dl class="sums">
+            <div>
+              <dt>Fare</dt>
+              <dd>{euros(shown.fare)}</dd>
+            </div>
+            <div>
+              <dt>Your share</dt>
+              <dd>{euros(shown.driverShare)}</dd>
+            </div>
+            {shown.driverAdjustment !== 0 && (
+              <div>
+                <dt>Changed by support</dt>
+                <dd>
+                  {shown.driverAdjustment > 0 ? "+" : "−"}
+                  {euros(Math.abs(shown.driverAdjustment))}
+                </dd>
+              </div>
+            )}
+            <div class="total">
+              <dt>You earned</dt>
+              <dd>{euros(shown.driverShare + shown.driverAdjustment)}</dd>
+            </div>
+          </dl>
+          {shown.adjustmentNotice && <p class="told">{shown.adjustmentNotice}</p>}
+          <CasePanel tripId={shown.id} party="driver" />
+        </Dialog>
       )}
     </>
   );

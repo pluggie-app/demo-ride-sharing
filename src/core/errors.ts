@@ -7,6 +7,11 @@ export type ErrorCode =
   | "outside_area"
   | "too_close"
   | "card_declined"
+  | "not_paid"
+  | "over_refund"
+  | "driver_short"
+  | "money_waiting"
+  | "same_value"
   | "too_many"
   | "unavailable";
 

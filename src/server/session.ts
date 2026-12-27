@@ -3,7 +3,10 @@ import * as z from "zod";
 /** What the sealed cookie carries. The browser can neither read nor change it. */
 export const SessionData = z.object({
   scope: z.string(),
-  as: z.enum(["rider", "driver", "staff"]),
+  // Cookies sealed before the staff panel say "staff"; that desk was the manager's.
+  as: z.preprocess((v) => (v === "staff" ? "ops" : v), z.enum(["rider", "driver", "support", "ops", "finance"])),
+  /** When the visit began. It stays the same when the visitor changes sides. */
+  since: z.number().optional(),
   until: z.number(),
 });
 export type SessionData = z.infer<typeof SessionData>;

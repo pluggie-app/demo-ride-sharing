@@ -4,6 +4,7 @@ import { extname, join, normalize } from "node:path";
 import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
+import { Support } from "../src/server/support";
 import { FakePluggie } from "../test/fake";
 import { buildSite } from "./build";
 
@@ -22,8 +23,11 @@ const TYPES: Record<string, string> = {
 };
 
 await buildSite();
+const pluggie = new FakePluggie(() => new Promise((r) => setTimeout(r, 120)));
+const rides = new Rides(pluggie);
 const api = createApi({
-  rides: new Rides(new FakePluggie(() => new Promise((r) => setTimeout(r, 120)))),
+  rides,
+  support: Support.over(pluggie, rides),
   sessions: new Sessions("a session key for this computer only"),
   log: (line) => console.error(line),
 });

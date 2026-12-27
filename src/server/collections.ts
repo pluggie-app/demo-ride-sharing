@@ -1,5 +1,6 @@
 import { TripStatus, PaymentStatus, TestCard } from "../core/trip";
 import { DriverStatus, PayoutStatus } from "../core/people";
+import { ActionKind, ActionState, DisputeReason, DisputeStatus, Party, Priority, TargetKind } from "../core/support";
 import { TIERS } from "../shared/fares";
 
 interface Field {
@@ -39,6 +40,8 @@ export const COLLECTIONS: ReadonlyArray<{ name: string; label: string; fields: F
       ...["requested_at", "offer_expires_at", "accepted_at", "arrived_at", "started_at", "ended_at"].map(number),
       choice("card", TestCard.options),
       choice("payment_status", PaymentStatus.options),
+      ...["refunded", "adjustment", "credit_used"].map(number),
+      ...["refund_notice", "adjustment_notice", "cancelled_by", "cancel_notice", "sample_id"].map((n) => text(n)),
     ],
   },
   {
@@ -53,7 +56,9 @@ export const COLLECTIONS: ReadonlyArray<{ name: string; label: string; fields: F
       choice("tier", TIERS),
       text("car"),
       text("plate"),
-      ...["applied_at", "online_until", "lat", "lng", "seen_at", "stars_total", "stars_count", "created_at"].map(number),
+      ...["applied_at", "online_until", "lat", "lng", "seen_at", "stars_total", "stars_count", "created_at", "credit"].map(number),
+      flag("suspended"),
+      ...["suspend_notice", "documents_ok", "sample_id"].map((n) => text(n)),
     ],
   },
   {
@@ -83,6 +88,33 @@ export const COLLECTIONS: ReadonlyArray<{ name: string; label: string; fields: F
       number("sent_at"),
     ],
   },
+  {
+    name: "wf_disputes",
+    label: "Wayfare disputes",
+    fields: [
+      text("dispute_key", key),
+      ...["scope", "ride_id", "opener_name", "summary"].map((n) => text(n, required)),
+      ...["sample_id", "owner", "answer"].map((n) => text(n)),
+      choice("opened_by", Party.options),
+      choice("reason", DisputeReason.options),
+      choice("status", DisputeStatus.options),
+      choice("priority", Priority.options),
+      ...["rev", "opened_at", "due_at", "closed_at", "refund", "adjustment"].map(number),
+    ],
+  },
+  {
+    name: "wf_actions",
+    label: "Wayfare staff actions",
+    fields: [
+      text("action_key", key),
+      ...["scope", "target_id", "target_label", "actor_role", "actor_name"].map((n) => text(n, required)),
+      ...["ride_id", "dispute_id", "before", "after", "reason", "notice", "decided_by", "decision"].map((n) => text(n)),
+      choice("kind", ActionKind.options),
+      choice("state", ActionState.options),
+      choice("target_kind", TargetKind.options),
+      ...["rev", "amount", "driver_amount", "at", "decided_at"].map(number),
+    ],
+  },
 ];
 
 /** Ledger accounts every trip posts to. Demo money never touches the live ones. */
@@ -92,4 +124,6 @@ export const LEDGER_ACCOUNTS = ["live", "demo"].flatMap((side) => [
   { key: `wayfare:${side}:platform`, unit: LEDGER_UNIT, allowNegative: false },
   { key: `wayfare:${side}:paid-out`, unit: LEDGER_UNIT, allowNegative: false },
   { key: `wayfare:${side}:simulated-driver`, unit: LEDGER_UNIT, allowNegative: false },
+  { key: `wayfare:${side}:refunds`, unit: LEDGER_UNIT, allowNegative: true },
+  { key: `wayfare:${side}:credits`, unit: LEDGER_UNIT, allowNegative: false },
 ]);

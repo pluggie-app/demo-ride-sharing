@@ -5,7 +5,8 @@ import * as Api from "../shared/api";
 import { TIERS, TIER_INFO, type Tier } from "../shared/fares";
 import type { LatLng } from "../shared/geo";
 import { ApiError, get, post, sentence } from "./api";
-import { useClock, useLoaded, usePolling } from "./hooks";
+import { CasePanel } from "./case";
+import { useClock, useLoaded, usePolling, useWork } from "./hooks";
 import { LiveMap, type Pin } from "./map";
 import { PlaceField, type Spot } from "./place-field";
 import { pointAlong, type Path, type Streets } from "./streets";
@@ -88,7 +89,7 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
         setError(sentence(err));
       }
     },
-    !me.demo || asking || (checked && !trip) || (trip && over(trip.status)) ? null : trip?.status === "searching" ? 2000 : 3000,
+    !me.demo || asking || (checked && !trip) ? null : trip?.status === "searching" ? 2000 : trip && over(trip.status) ? 5000 : 3000,
   );
 
   const request = async (): Promise<void> => {
@@ -172,6 +173,7 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
           </button>
         </div>
         {(!from || !to) && <p class="hint">Pick from the list, or tap the map to set the {tapTarget === "from" ? "pick-up" : "drop-off"}.</p>}
+        {!from && !to && me.demo && <LastRide open={setTrip} />}
         {quoteError && <Problem text={quoteError} retry={retry} />}
         {(quoting || quote) && (
           <>
@@ -222,6 +224,27 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** The ride that just ended stays in reach, with whatever support wrote about it. */
+function LastRide({ open }: { open: (trip: Api.TripView) => void }): JSX.Element | null {
+  const { data } = useWork("last", () => get("/trips", Api.HistoryAnswer), 8000);
+  const last = data?.trips.find((t) => over(t.status));
+  if (!last) return null;
+  return (
+    <section class="last-ride" aria-label="Your last ride">
+      <header>
+        <h2>Your last ride</h2>
+        <b>{last.status === "completed" ? euros(last.fare - last.refunded) : last.cancelledByStaff ? "Cancelled by Wayfare" : STATUS_WORDS[last.status]}</b>
+      </header>
+      <TripLine trip={last} />
+      {last.cancelNotice && <p class="told">{last.cancelNotice}</p>}
+      <Button kind="quiet" onClick={() => open(last)}>
+        See the receipt
+      </Button>
+      {last.status !== "unmatched" && <CasePanel key={last.id} tripId={last.id} party="rider" />}
+    </section>
   );
 }
 
@@ -334,10 +357,12 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
       <>
         <div class="plate still">
           <p>{when(trip.endedAt || trip.requestedAt)}</p>
-          <h1>{trip.status === "cancelled" ? "Ride cancelled" : "No driver found"}</h1>
+          <h1>{trip.status === "unmatched" ? "No driver found" : trip.cancelledByStaff ? "Wayfare cancelled this ride" : "Ride cancelled"}</h1>
         </div>
         <TripLine trip={trip} />
+        {trip.cancelNotice && <p class="told">{trip.cancelNotice}</p>}
         <p class="hint">You were not charged.</p>
+        {trip.status === "cancelled" && <CasePanel tripId={trip.id} party="rider" />}
         {again && <Button onClick={again}>Plan another ride</Button>}
       </>
     );
@@ -377,11 +402,18 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
             <dt>Of this, your driver earns</dt>
             <dd>{euros(trip.driverShare)}</dd>
           </div>
+          {trip.refunded > 0 && (
+            <div class="given">
+              <dt>Given back to you</dt>
+              <dd>−{euros(trip.refunded)}</dd>
+            </div>
+          )}
           <div class="total">
-            <dt>{trip.payment === "paid" ? "Paid" : "To pay"}</dt>
-            <dd>{euros(trip.fare)}</dd>
+            <dt>{trip.payment === "paid" ? "You paid" : "To pay"}</dt>
+            <dd>{euros(trip.fare - trip.refunded)}</dd>
           </div>
         </dl>
+        {trip.refundNotice && <p class="told">{trip.refundNotice}</p>}
         {trip.payment === "paid" && <p class="hint">Payment {trip.paymentId.slice(0, 8)}. No real money moved.</p>}
         {trip.payment === "none" && <p class="hint">Collecting the fare…</p>}
       </div>
@@ -421,6 +453,7 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
           )}
         </form>
       )}
+      <CasePanel tripId={trip.id} party="rider" />
       {again && <Button onClick={again}>Plan another ride</Button>}
     </>
   );
@@ -437,6 +470,14 @@ export function TripsPage(): JSX.Element {
     history.set((history.data ?? []).map((t) => (t.id === trip.id ? trip : t)));
   };
   const [error, setError] = useState("");
+  usePolling(
+    async () => {
+      if (!open) return;
+      const { trip } = await get(`/trips/${open.id}`, Api.TripAnswer);
+      if (trip) setOpen((now) => (now?.id === trip.id ? trip : now));
+    },
+    open ? 6000 : null,
+  );
   return (
     <div class="page-column">
       <h1>Your trips</h1>
@@ -457,7 +498,8 @@ export function TripsPage(): JSX.Element {
               <span class="trip-when">{when(t.requestedAt)}</span>
               <TripLine trip={t} />
               <span class="trip-fare">
-                {t.status === "completed" ? euros(t.fare) : STATUS_WORDS[t.status]}
+                {t.status === "completed" ? euros(t.fare - t.refunded) : STATUS_WORDS[t.status]}
+                {t.refunded > 0 && <small>{euros(t.refunded)} given back</small>}
                 {t.payment === "failed" && <em>Not paid</em>}
                 {t.stars > 0 && <Stars value={t.stars} />}
               </span>

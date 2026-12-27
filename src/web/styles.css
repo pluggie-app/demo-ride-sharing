@@ -1026,9 +1026,6 @@ body.app .top {
   display: grid;
   grid-template: minmax(0, 1fr) / 420px minmax(0, 1fr);
 }
-.workspace.desk {
-  grid-template-columns: 480px minmax(0, 1fr);
-}
 .map {
   position: relative;
   grid-area: 1 / 2;
@@ -1101,8 +1098,7 @@ body.app .top {
   gap: 16px;
 }
 @media (max-width: 859px) {
-  .workspace,
-  .workspace.desk {
+  .workspace {
     grid-template: minmax(190px, 38fr) minmax(0, 62fr) / minmax(0, 1fr);
   }
   .map {
@@ -1122,6 +1118,12 @@ body.app .top {
   }
   .demo-bar button {
     padding-inline: 9px;
+  }
+  .demo-bar [role="group"] {
+    order: 1;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
   }
 }
 .leg {
@@ -1270,6 +1272,7 @@ body.app .top {
   background: none;
   color: var(--muted);
   font-weight: 650;
+  white-space: nowrap;
 }
 .tabs button:focus-visible {
   outline-offset: -3px;

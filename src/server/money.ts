@@ -54,6 +54,34 @@ export class Money {
     ]);
   }
 
+  /** Gives part or all of a payment back. Answers with everything given back on it so far. */
+  async refund(paymentId: string, idempotencyKey: string, amount: number, reason: string): Promise<number> {
+    const { payment } = await this.gateway.svc(
+      "payments",
+      "POST",
+      "/refunds",
+      { idempotencyKey, paymentId, amount, reason },
+      z.object({ payment: z.object({ amountRefunded: z.number() }) }),
+    );
+    return payment.amountRefunded;
+  }
+
+  /** Books what staff gave the rider back, and what they gave the driver or took from them. */
+  async bookReturn(trip: Trip, idempotencyKey: string, toRider: number, toDriver: number): Promise<void> {
+    const { scope, driver_key, simulated_driver } = trip.data;
+    const driver = this.driverAccount(scope, simulated_driver ? "" : driver_key);
+    if (toDriver !== 0 && !simulated_driver) await this.open(driver);
+    await this.post(
+      idempotencyKey,
+      "Returned by staff",
+      [
+        { account: `wayfare:${side(scope)}:cash`, amount: toRider },
+        { account: driver, amount: toDriver },
+        { account: `wayfare:${side(scope)}:refunds`, amount: -toRider - toDriver },
+      ].filter((e) => e.amount !== 0),
+    );
+  }
+
   async bookPayout(payout: PayoutData): Promise<void> {
     await this.post(`wayfare-payout-${payout.payout_key}`, "Payout", [
       { account: this.driverAccount(payout.scope, payout.driver_key), amount: -payout.amount },

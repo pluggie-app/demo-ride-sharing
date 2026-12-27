@@ -1,16 +1,20 @@
 import * as z from "zod";
 import { RideError, type ErrorCode } from "../core/errors";
-import { LIVE, type Actor, type MessageData, type PayoutData, type Person } from "../core/people";
+import { LIVE, type Actor, type PayoutData, type Person, type StaffActor } from "../core/people";
+import { REFUND_LIMIT, StaffRole, permissionsOf } from "../core/support";
 import type { Trip } from "../core/trip";
 import * as Api from "../shared/api";
 import { shares } from "../shared/fares";
 import { PluggieError } from "./gateway";
 import type { Rides } from "./rides";
+import { staffRoutes, caseView } from "./staff-api";
+import type { Support } from "./support";
+import * as Staff from "../shared/staff";
 import { DEMO_SECONDS, type SessionData, type Sessions } from "./session";
-import type { Row } from "./store";
 
 export interface ApiDeps {
   rides: Rides;
+  support: Support;
   sessions: Sessions;
   now?: () => number;
   /** False when this caller has asked too often. */
@@ -27,6 +31,11 @@ const SAY: Record<ErrorCode, [number, string]> = {
   outside_area: [422, "Wayfare only drives within Monaco. Pick a spot inside the city."],
   too_close: [422, "Those two spots are next to each other. Pick a place further away."],
   card_declined: [402, "The test card was declined. Choose the approved one and try again."],
+  not_paid: [409, "This ride has not been paid, so there is no money to move."],
+  over_refund: [422, "That is more than is left on this ride."],
+  driver_short: [422, "The driver's balance does not cover that. Take less, or let Wayfare carry it."],
+  money_waiting: [409, "Another refund on this ride is still waiting. Settle that one first."],
+  same_value: [422, "That is what it already says."],
   too_many: [429, "That was a lot of requests. Wait a few seconds and try again."],
   unavailable: [503, "Wayfare is not answering right now. Try again in a moment."],
 };
@@ -60,6 +69,12 @@ export function tripView({ id, data: d }: Trip): Api.TripView {
     paymentId: d.payment_id,
     stars: d.stars,
     comment: d.comment,
+    refunded: d.refunded,
+    refundNotice: d.refund_notice,
+    driverAdjustment: d.adjustment,
+    adjustmentNotice: d.adjustment_notice,
+    cancelledByStaff: d.cancelled_by !== "",
+    cancelNotice: d.cancel_notice,
   };
 }
 
@@ -86,34 +101,28 @@ const payoutView = (id: string, p: PayoutData): Api.PayoutView => ({
   paidAt: p.paid_at,
 });
 
-const messageView = ({ id, data: m }: Row<MessageData>): z.infer<typeof Api.MessageView> => ({
-  id,
-  name: m.name,
-  email: m.email,
-  topic: m.topic,
-  body: m.body,
-  done: m.done,
-  sentAt: m.sent_at,
-});
-
 interface Visit {
   actor: Actor;
+  /** Set for a staff role, and nothing else opens the staff panel. */
+  staff: StaffActor | null;
   demo: Api.DemoRole;
 }
-interface Call {
+export interface Call {
   request: Request;
   url: URL;
   id: string;
   session: SessionData | null;
 }
-type Handler = (call: Call) => Promise<Response>;
+export type Handler = (call: Call) => Promise<Response>;
 
-const DEMO_NAMES: Record<Api.DemoRole, string> = { rider: "Demo rider", driver: "Demo driver", staff: "Demo operator" };
+const DEMO_NAMES: Record<Api.DemoRole, string> = { rider: "Demo rider", driver: "Demo driver", support: "Demo support agent", ops: "Demo operations manager", finance: "Demo finance lead" };
 
-const json = (body: unknown, init: ResponseInit = {}): Response =>
+const sinceOf = (s: SessionData): number => s.since ?? s.until - DEMO_SECONDS * 1000;
+
+export const json = (body: unknown, init: ResponseInit = {}): Response =>
   Response.json(body, { ...init, headers: { "cache-control": "no-store", ...init.headers } });
 
-export function createApi({ rides, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
+export function createApi({ rides, support, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
   const read = async <S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> => {
     if (!request.headers.get("content-type")?.startsWith("application/json")) throw new RideError("bad_request", "not JSON");
     if (Number(request.headers.get("content-length") ?? 0) > 20_000) throw new RideError("bad_request", "too large");
@@ -122,10 +131,11 @@ export function createApi({ rides, sessions, now = Date.now, allow, log = () => 
     return parsed.data;
   };
 
-  const visitOf = (s: SessionData): Visit => ({
-    actor: { key: `${s.scope}:${s.as}`, scope: s.scope, name: DEMO_NAMES[s.as] },
-    demo: s.as,
-  });
+  const visitOf = (s: SessionData): Visit => {
+    const actor = { key: `${s.scope}:${s.as}`, scope: s.scope, name: DEMO_NAMES[s.as] };
+    const role = StaffRole.safeParse(s.as);
+    return { actor, demo: s.as, staff: role.success ? { ...actor, role: role.data, since: sinceOf(s) } : null };
+  };
   /** Who is asking, from the sealed cookie alone. */
   const visit = (session: SessionData | null): Visit => {
     if (!session || session.until < now()) throw new RideError("no_visit");
@@ -133,9 +143,20 @@ export function createApi({ rides, sessions, now = Date.now, allow, log = () => 
   };
   const me = async (v: Visit): Promise<Api.MeView> => {
     const person = v.demo === "driver" ? await rides.person(v.actor) : null;
-    return { demo: v.demo, driver: person && person.data.driver_status !== "none" ? driverView(person, now()) : null };
+    const staff = v.staff && { role: v.staff.role, name: v.staff.name, may: permissionsOf(v.staff.role), refundLimit: REFUND_LIMIT };
+    return { demo: v.demo, staff, driver: person && person.data.driver_status !== "none" ? driverView(person, now()) : null };
   };
   const as = (call: Call): Actor => visit(call.session).actor;
+  const asStaff = (call: Call): StaffActor => {
+    const { staff } = visit(call.session);
+    if (!staff) throw new RideError("forbidden");
+    return staff;
+  };
+  const party = (call: Call): "rider" | "driver" => {
+    const { demo } = visit(call.session);
+    if (demo !== "rider" && demo !== "driver") throw new RideError("forbidden");
+    return demo;
+  };
   const trip = (t: Trip | null): Response => json({ now: now(), trip: t && tripView(t) });
   const done = (): Response => json({ ok: true });
 
@@ -168,14 +189,15 @@ export function createApi({ rides, sessions, now = Date.now, allow, log = () => 
       const session = {
         scope: same?.scope ?? `demo-${crypto.randomUUID()}`,
         as: role,
+        since: same ? sinceOf(same) : now(),
         until: now() + DEMO_SECONDS * 1000,
       };
       const v = visitOf(session);
-      await rides.prepareDemo(v.actor, role);
+      if (role === "driver") await rides.prepareDriver(v.actor);
       return json(await me(v), { headers: { "set-cookie": await sessions.cookie(session) } });
     },
     "GET /me": async (c) => {
-      if (!c.session) return json({ demo: null, driver: null } satisfies Api.MeView);
+      if (!c.session) return json({ demo: null, driver: null, staff: null } satisfies Api.MeView);
       return json(await me(visit(c.session)));
     },
 
@@ -226,30 +248,21 @@ export function createApi({ rides, sessions, now = Date.now, allow, log = () => 
       return done();
     },
 
-    // Staff
-    "GET /desk": async (c) => {
-      const d = await rides.desk(as(c));
-      const at = now();
-      return json({
-        now: at,
-        trips: d.trips.map(tripView),
-        drivers: d.drivers.map((p) => driverView(p, at)),
-        payouts: d.payouts.map((p) => payoutView(p.id, p.data)),
-        messages: d.messages.map(messageView),
-      });
+    // Problems with a ride, from the people who were on it
+    "GET /trips/:id/case": async (c) => {
+      const found = await support.theirCase(as(c), party(c), c.id);
+      return json({ now: now(), case: found && caseView(found, party(c)) } satisfies Staff.CaseAnswer);
     },
-    "POST /desk/drivers/:id": async (c) => {
-      await rides.decideDriver(as(c), c.id, (await read(c.request, Api.DecisionInput)).approve);
+    "POST /trips/:id/case": async (c) => {
+      await support.report(as(c), party(c), c.id, await read(c.request, Staff.ReportInput));
       return done();
     },
-    "POST /desk/payouts/:id/pay": async (c) => {
-      await rides.payDriver(as(c), c.id);
+    "POST /trips/:id/case/messages": async (c) => {
+      await support.answer(as(c), party(c), c.id, (await read(c.request, Staff.AnswerInput)).notice);
       return done();
     },
-    "POST /desk/messages/:id/done": async (c) => {
-      await rides.closeMessage(as(c), c.id);
-      return done();
-    },
+
+    ...staffRoutes({ support, read, asStaff, now }),
   };
 
   const match = (method: string, path: string): [Handler, string] | null => {
