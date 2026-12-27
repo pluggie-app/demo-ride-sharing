@@ -7,15 +7,17 @@ import { get } from "../api";
 import { useWork } from "../hooks";
 import type { Streets } from "../streets";
 import { Approvals, DisputeList, DisputePage, inView } from "./disputes";
+import { PeopleList, PersonPage } from "./people";
 import { RideList, RidePage } from "./rides";
 import { useRoute } from "./route";
 import { ROLE_WORDS } from "./words";
 
-type Area = "disputes" | "approvals" | "rides";
+type Area = "disputes" | "approvals" | "rides" | "people";
 const AREAS: { area: Area; label: string; needs: StaffView["may"][number] }[] = [
   { area: "disputes", label: "Disputes", needs: "dispute.read" },
   { area: "approvals", label: "Approvals", needs: "refund.approve" },
   { area: "rides", label: "Rides", needs: "ride.read" },
+  { area: "people", label: "People", needs: "person.read" },
 ];
 const FIRST: Record<StaffView["role"], Area> = { support: "disputes", ops: "approvals", finance: "rides" };
 
@@ -51,6 +53,7 @@ function Panel({ staff, streets }: { staff: StaffView; streets: Streets }): JSX.
       </nav>
       <div class="staff-main" ref={main}>
         {here === "rides" && (route.area === "rides" && route.id ? <RidePage key={route.id} id={route.id} staff={staff} streets={streets} /> : <RideList query={route.query} />)}
+        {here === "people" && (route.id ? <PersonPage key={route.id} id={route.id} staff={staff} /> : <PeopleList query={route.query} />)}
         {here === "disputes" && (route.id ? <DisputePage id={route.id} query={route.query} queue={queue} staff={staff} streets={streets} /> : <DisputeList query={route.query} queue={queue} staff={staff} />)}
         {here === "approvals" && <Approvals queue={queue} staff={staff} />}
       </div>

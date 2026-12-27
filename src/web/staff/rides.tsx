@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { DisputeReason, Priority, isClosed } from "../../core/support";
 import * as Api from "../../shared/api";
 import { TIER_INFO, TIERS } from "../../shared/fares";
@@ -11,8 +11,8 @@ import { LiveMap, type Pin } from "../map";
 import { carNow } from "../rider";
 import type { Streets } from "../streets";
 import { Button, Empty, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, when } from "../ui";
+import { Pager, useFilters } from "./list";
 import { Ask, CaseStatus, GiveMoney, Notice, Reason, Ref, Refused, RideStatus, Sample, Timeline, parseEuros, type Moment } from "./parts";
-import { refine } from "./route";
 import { PRIORITY_WORDS, REASON_WORDS } from "./words";
 
 const STATE_WORDS: Record<Staff.RideFilter["state"], string> = {
@@ -28,33 +28,12 @@ const STATE_WORDS: Record<Staff.RideFilter["state"], string> = {
 const PERIOD_WORDS: Record<Staff.RideFilter["period"], string> = { day: "Last 24 hours", week: "Last 7 days", all: "Any time" };
 
 export function RideList({ query }: { query: URLSearchParams }): JSX.Element {
-  const [words, setWords] = useState(query.get("q") ?? "");
+  const { words, setWords, change, clear, pick } = useFilters("rides", query);
   const text = query.toString();
   const { data, error, reload } = useWork(text, () => get(`/staff/rides?${text}`, Staff.RidesAnswer), 15_000);
   const last = useRef<Staff.RidesAnswer | null>(null);
   if (data) last.current = data;
   const shown = data ?? last.current;
-  const change = (name: string, value: string, unset: string): void => {
-    const next = new URLSearchParams(query);
-    if (value === unset) next.delete(name);
-    else next.set(name, value);
-    if (name !== "page") next.delete("page");
-    refine("rides", next);
-  };
-  useEffect(() => {
-    if (words === (query.get("q") ?? "")) return;
-    const t = setTimeout(() => change("q", words.trim(), ""), 300);
-    return () => clearTimeout(t);
-  }, [words]);
-  const pick = <T extends string>(name: string, label: string, options: Record<T, string>, unset: T): JSX.Element => (
-    <select aria-label={label} value={query.get(name) ?? unset} onChange={(e) => change(name, e.currentTarget.value, unset)}>
-      {(Object.entries(options) as [T, string][]).map(([value, word]) => (
-        <option key={value} value={value}>
-          {word}
-        </option>
-      ))}
-    </select>
-  );
   return (
     <div class="sheet">
       <header class="sheet-head">
@@ -72,7 +51,7 @@ export function RideList({ query }: { query: URLSearchParams }): JSX.Element {
       {shown?.total === 0 && (
         <Empty title="No ride matches">
           <p>Try fewer words or another status.</p>
-          <Button kind="quiet" onClick={() => (setWords(""), refine("rides", new URLSearchParams()))}>
+          <Button kind="quiet" onClick={clear}>
             Show all rides
           </Button>
         </Empty>
@@ -123,19 +102,7 @@ export function RideList({ query }: { query: URLSearchParams }): JSX.Element {
           </table>
         </div>
       )}
-      {shown && shown.pages > 1 && (
-        <nav class="pager" aria-label="Pages">
-          <Button kind="quiet" disabled={shown.page <= 1} onClick={() => change("page", String(shown.page - 1), "1")}>
-            Newer
-          </Button>
-          <span>
-            {shown.page} of {shown.pages}
-          </span>
-          <Button kind="quiet" disabled={shown.page >= shown.pages} onClick={() => change("page", String(shown.page + 1), "1")}>
-            Older
-          </Button>
-        </nav>
-      )}
+      {shown && <Pager page={shown.page} pages={shown.pages} go={(p) => change("page", p, "1")} />}
     </div>
   );
 }
@@ -214,6 +181,8 @@ export function Fare({ ride }: { ride: Staff.StaffRide }): JSX.Element {
   );
 }
 
+const Name = ({ id, name }: { id: string; name: string }): JSX.Element => (id ? <a class="link" href={`#/people/${id}`}>{name}</a> : <>{name}</>);
+
 export function People({ ride }: { ride: Staff.StaffRide }): JSX.Element {
   return (
     <section class="card">
@@ -222,7 +191,7 @@ export function People({ ride }: { ride: Staff.StaffRide }): JSX.Element {
         <div>
           <dt>Rider</dt>
           <dd>
-            {ride.rider.name} {ride.rider.simulated && !ride.sample && <Temp>Simulated</Temp>}
+            <Name id={ride.riderId} name={ride.rider.name} /> {ride.rider.simulated && !ride.sample && <Temp>Simulated</Temp>}
           </dd>
         </div>
         <div>
@@ -230,7 +199,7 @@ export function People({ ride }: { ride: Staff.StaffRide }): JSX.Element {
           <dd>
             {ride.driver ? (
               <>
-                {ride.driver.name} {ride.driver.simulated && !ride.sample && <Temp>Simulated</Temp>}
+                <Name id={ride.driverId} name={ride.driver.name} /> {ride.driver.simulated && !ride.sample && <Temp>Simulated</Temp>}
                 <small>
                   {ride.driver.car}, {ride.driver.plate}
                 </small>

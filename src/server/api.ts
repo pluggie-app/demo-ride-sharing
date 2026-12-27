@@ -8,6 +8,7 @@ import { shares } from "../shared/fares";
 import { PluggieError } from "./gateway";
 import type { Rides } from "./rides";
 import { staffRoutes, caseView } from "./staff-api";
+import type { PeopleDesk } from "./people-desk";
 import type { Support } from "./support";
 import * as Staff from "../shared/staff";
 import { DEMO_SECONDS, type SessionData, type Sessions } from "./session";
@@ -15,6 +16,7 @@ import { DEMO_SECONDS, type SessionData, type Sessions } from "./session";
 export interface ApiDeps {
   rides: Rides;
   support: Support;
+  desk: PeopleDesk;
   sessions: Sessions;
   now?: () => number;
   /** False when this caller has asked too often. */
@@ -34,8 +36,11 @@ const SAY: Record<ErrorCode, [number, string]> = {
   not_paid: [409, "This ride has not been paid, so there is no money to move."],
   over_refund: [422, "That is more than is left on this ride."],
   driver_short: [422, "The driver's balance does not cover that. Take less, or let Wayfare carry it."],
-  money_waiting: [409, "Another refund on this ride is still waiting. Settle that one first."],
+  money_waiting: [409, "Other money here has not finished moving. Settle that first."],
   same_value: [422, "That is what it already says."],
+  suspended: [403, "This account is suspended, so it cannot take new rides. The reason is on your home screen."],
+  documents_missing: [422, "Check all three documents before you approve this driver."],
+  over_limit: [403, "That is more than you may give. Ask an operations manager."],
   too_many: [429, "That was a lot of requests. Wait a few seconds and try again."],
   unavailable: [503, "Wayfare is not answering right now. Try again in a moment."],
 };
@@ -73,6 +78,7 @@ export function tripView({ id, data: d }: Trip): Api.TripView {
     refundNotice: d.refund_notice,
     driverAdjustment: d.adjustment,
     adjustmentNotice: d.adjustment_notice,
+    creditUsed: d.credit_used,
     cancelledByStaff: d.cancelled_by !== "",
     cancelNotice: d.cancel_notice,
   };
@@ -90,9 +96,11 @@ const driverView = ({ id, data: d }: Person, now: number): Api.DriverView => ({
   rating: d.stars_count > 0 ? d.stars_total / d.stars_count : null,
   ratings: d.stars_count,
   appliedAt: d.applied_at,
+  suspended: d.suspended,
+  suspendNotice: d.suspend_notice,
 });
 
-const payoutView = (id: string, p: PayoutData): Api.PayoutView => ({
+export const payoutView = (id: string, p: PayoutData): Api.PayoutView => ({
   id,
   driver: p.driver_name,
   amount: p.amount,
@@ -122,7 +130,7 @@ const sinceOf = (s: SessionData): number => s.since ?? s.until - DEMO_SECONDS * 
 export const json = (body: unknown, init: ResponseInit = {}): Response =>
   Response.json(body, { ...init, headers: { "cache-control": "no-store", ...init.headers } });
 
-export function createApi({ rides, support, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
+export function createApi({ rides, support, desk, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
   const read = async <S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> => {
     if (!request.headers.get("content-type")?.startsWith("application/json")) throw new RideError("bad_request", "not JSON");
     if (Number(request.headers.get("content-length") ?? 0) > 20_000) throw new RideError("bad_request", "too large");
@@ -207,7 +215,10 @@ export function createApi({ rides, support, sessions, now = Date.now, allow, log
       const actor = as(c);
       return trip(await rides.request(actor, await read(c.request, Api.TripInput)));
     },
-    "GET /trips": async (c) => json({ trips: (await rides.riderHistory(as(c))).map(tripView) }),
+    "GET /trips": async (c) => {
+      const [trips, account] = await Promise.all([rides.riderHistory(as(c)), rides.account(as(c))]);
+      return json({ trips: trips.map(tripView), account } satisfies z.infer<typeof Api.HistoryAnswer>);
+    },
     "GET /trips/:id": async (c) => trip(await rides.riderTrip(as(c), c.id)),
     "POST /trips/:id/cancel": async (c) => trip(await rides.cancel(as(c), c.id)),
     "POST /trips/:id/rating": async (c) => {
@@ -262,7 +273,7 @@ export function createApi({ rides, support, sessions, now = Date.now, allow, log
       return done();
     },
 
-    ...staffRoutes({ support, read, asStaff, now }),
+    ...staffRoutes({ support, desk, read, asStaff, now }),
   };
 
   const match = (method: string, path: string): [Handler, string] | null => {

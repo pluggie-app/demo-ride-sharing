@@ -15,6 +15,7 @@ import {
   type TestCard,
   type Trip,
 } from "../core/trip";
+import { ActionData } from "../core/support";
 import { TIERS, TIER_INFO, fareFor, shares, type Tier } from "../shared/fares";
 import { inServiceArea, metresBetween, type LatLng } from "../shared/geo";
 import { PLACES, STANDS } from "../shared/places";
@@ -88,6 +89,7 @@ export class Rides {
   private readonly people: Collection<typeof PersonData>;
   private readonly payouts: Collection<typeof PayoutData>;
   private readonly messages: Collection<typeof MessageData>;
+  private readonly actions: Collection<typeof ActionData>;
 
   constructor(
     gateway: Gateway,
@@ -99,6 +101,7 @@ export class Rides {
     this.people = new Collection(gateway, "wf_people", PersonData);
     this.payouts = new Collection(gateway, "wf_payouts", PayoutData);
     this.messages = new Collection(gateway, "wf_messages", MessageData);
+    this.actions = new Collection(gateway, "wf_actions", ActionData);
   }
 
   // People
@@ -132,8 +135,9 @@ export class Rides {
   // Riders
 
   async request(actor: Actor, req: TripRequest): Promise<Trip> {
-    const [quote, open] = await Promise.all([this.quote(req.from, req.to), this.openTrip(actor)]);
+    const [quote, open, person] = await Promise.all([this.quote(req.from, req.to), this.openTrip(actor), this.person(actor)]);
     if (open) return open;
+    if (person.data.suspended) throw new RideError("suspended");
     const key = `${actor.key}:${req.requestKey}`;
     const made = await this.trips.create(
       this.blankTrip(actor.scope, key, req.from, req.to, quote, req.tier, {
@@ -198,6 +202,24 @@ export class Rides {
       orderBy: { field: "requested_at", dir: "desc" },
       limit: 50,
     });
+  }
+
+  /** Ride credit still to use, and whether staff stopped new rides. */
+  async account(actor: Actor): Promise<{ credit: number; creditNotice: string; suspended: boolean; suspendNotice: string }> {
+    const person = await this.people.first([eq("person_key", actor.key)]);
+    if (!person) return { credit: 0, creditNotice: "", suspended: false, suspendNotice: "" };
+    const { suspended, suspend_notice } = person.data;
+    if (person.data.credit === 0) return { credit: 0, creditNotice: "", suspended, suspendNotice: suspend_notice };
+    const [credit, given] = await Promise.all([
+      this.creditLeft(person.data),
+      this.actions.find({ where: [eq("target_id", person.id), eq("kind", "credit")], orderBy: { field: "at", dir: "desc" }, limit: 1 }),
+    ]);
+    return { credit, creditNotice: given[0]?.data.notice ?? "", suspended, suspendNotice: suspend_notice };
+  }
+
+  private async creditLeft(person: PersonData): Promise<number> {
+    const used = await this.trips.find({ where: [eq("rider_key", person.person_key), { field: "credit_used", op: "gt", value: 0 }], limit: 300 });
+    return person.credit - used.reduce((sum, t) => sum + t.data.credit_used, 0);
   }
 
   async cancel(actor: Actor, id: string): Promise<Trip> {
@@ -303,6 +325,7 @@ export class Rides {
     });
     const able = online.filter(
       (p) =>
+        !p.data.suspended &&
         !declined.includes(p.data.person_key) &&
         p.data.person_key !== trip.rider_key &&
         TIERS.indexOf(p.data.tier) >= TIERS.indexOf(trip.tier),
@@ -344,9 +367,21 @@ export class Rides {
     return sent ?? this.reread(trip);
   }
 
+  /** Sets the rider's credit against the fare, once per ride. Null when somebody else moved the ride on. */
+  private async useCredit(trip: Trip): Promise<Trip | null> {
+    if (trip.data.simulated_rider || trip.data.credit_used > 0) return trip;
+    const rider = await this.people.first([eq("person_key", trip.data.rider_key)]);
+    if (!rider || rider.data.credit === 0) return trip;
+    const credit_used = Math.min(await this.creditLeft(rider.data), trip.data.fare);
+    return credit_used > 0 ? this.write(trip, { credit_used }) : trip;
+  }
+
   private async collect(trip: Trip): Promise<Trip> {
+    const withCredit = await this.useCredit(trip);
+    if (!withCredit) return this.reread(trip);
+    trip = withCredit;
     const attempt = trip.data.payment_tries + 1;
-    const paymentId = await this.money.charge(trip, attempt);
+    const paymentId = trip.data.fare === trip.data.credit_used ? "" : await this.money.charge(trip, attempt);
     if (paymentId === null)
       return (await this.write(trip, { payment_status: "failed", payment_tries: attempt })) ?? this.reread(trip);
     await this.money.bookFare(trip);
@@ -365,6 +400,7 @@ export class Rides {
 
   async setOnline(actor: Actor, at: LatLng | null): Promise<Person> {
     const person = await this.driver(actor);
+    if (at && person.data.suspended) throw new RideError("suspended");
     if (at && !inServiceArea(at)) throw new RideError("outside_area");
     const now = this.now();
     const change = at ? { online_until: now + ONLINE_MS, seen_at: now, lat: at.lat, lng: at.lng } : { online_until: 0 };
@@ -376,7 +412,7 @@ export class Rides {
   async driverDay(actor: Actor): Promise<DriverDay> {
     let person = await this.driver(actor);
     const now = this.now();
-    const online = person.data.online_until > now;
+    const online = person.data.online_until > now && !person.data.suspended;
     if (online && now - person.data.seen_at > HEARTBEAT_MS) {
       const beat = { online_until: now + ONLINE_MS, seen_at: now };
       await this.people.patch(person.id, beat);
@@ -442,6 +478,7 @@ export class Rides {
 
   async accept(actor: Actor, id: string): Promise<Trip> {
     const [person, trip] = await Promise.all([this.driver(actor), this.driversTrip(actor, id)]);
+    if (person.data.suspended) throw new RideError("suspended");
     const now = this.now();
     if (!offerOpen(trip.data, now)) throw new RideError("conflict");
     const at = { lat: person.data.lat, lng: person.data.lng };
@@ -475,7 +512,7 @@ export class Rides {
     const moved = await this.mustWrite(trip, { status: to, [stamp]: this.now() });
     if (to !== "completed") return moved;
     const person = await this.person(actor);
-    await this.people.patch(person.id, { lat: trip.data.to_lat, lng: trip.data.to_lng, online_until: this.now() + ONLINE_MS, seen_at: this.now() });
+    await this.people.patch(person.id, { lat: trip.data.to_lat, lng: trip.data.to_lng, online_until: person.data.suspended ? 0 : this.now() + ONLINE_MS, seen_at: this.now() });
     return this.settle(moved);
   }
 
@@ -524,8 +561,6 @@ export class Rides {
   async sendMessage(scope: string, form: Pick<MessageData, "name" | "email" | "topic" | "body">): Promise<void> {
     await this.messages.create({ ...form, scope, sent_at: this.now() });
   }
-
-  /** Clears demo visits older than a day, a few at a time. */
 }
 
 export const driverShare = (trip: Trip): number => shares(trip.data.fare).driver;

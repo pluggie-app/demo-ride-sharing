@@ -70,6 +70,7 @@ export const TripView = z.object({
   refundNotice: z.string(),
   driverAdjustment: z.number(),
   adjustmentNotice: z.string(),
+  creditUsed: z.number(),
   cancelledByStaff: z.boolean(),
   cancelNotice: z.string(),
 });
@@ -87,6 +88,8 @@ export const DriverView = z.object({
   rating: z.number().nullable(),
   ratings: z.number(),
   appliedAt: z.number(),
+  suspended: z.boolean(),
+  suspendNotice: z.string(),
 });
 export type DriverView = z.infer<typeof DriverView>;
 
@@ -100,7 +103,11 @@ export type MeView = z.infer<typeof MeView>;
 
 export const TripAnswer = z.object({ now: z.number(), trip: TripView.nullable() });
 export type TripAnswer = z.infer<typeof TripAnswer>;
-export const HistoryAnswer = z.object({ trips: z.array(TripView) });
+/** What staff changed about a rider: credit for the next rides, or a stop on new ones. */
+export const AccountView = z.object({ credit: z.number(), creditNotice: z.string(), suspended: z.boolean(), suspendNotice: z.string() });
+export type AccountView = z.infer<typeof AccountView>;
+export const HistoryAnswer = z.object({ trips: z.array(TripView), account: AccountView });
+export type HistoryAnswer = z.infer<typeof HistoryAnswer>;
 export const DriverAnswer = z.object({
   now: z.number(),
   driver: DriverView,

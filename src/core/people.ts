@@ -7,6 +7,8 @@ const num = z.number().nullish().transform((v) => v ?? 0);
 
 export const DriverStatus = z.enum(["none", "pending", "approved", "declined"]);
 export type DriverStatus = z.infer<typeof DriverStatus>;
+export const DOCUMENTS = ["licence", "insurance", "registration"] as const;
+export type Document = (typeof DOCUMENTS)[number];
 export const PayoutStatus = z.enum(["requested", "paid"]);
 
 export const PersonData = z.object({
@@ -39,6 +41,8 @@ export interface Person {
   id: string;
   data: PersonData;
 }
+
+export const checkedOf = (p: PersonData): Document[] => DOCUMENTS.filter((d) => p.documents_ok.split(" ").includes(d));
 
 export const PayoutData = z.object({
   payout_key: z.string(),

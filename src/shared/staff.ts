@@ -1,6 +1,7 @@
 import * as z from "zod";
-import { ActionKind, ActionState, DisputeReason, DisputeStatus, Party, Priority, TargetKind } from "../core/support";
-import { TripStatusView, TripView } from "./api";
+import { ActionKind, CREDIT_MOST, ActionState, DisputeReason, DisputeStatus, Party, Priority, TargetKind } from "../core/support";
+import { DOCUMENTS, DriverStatus } from "../core/people";
+import { PayoutView, TripStatusView, TripView } from "./api";
 import { TIERS } from "./fares";
 
 /** The shapes of the staff panel. The browser and the server parse with the same ones. */
@@ -35,6 +36,14 @@ export const ReplyInput = z.object({ notice, ask: z.boolean() });
 export const AnswerInput = z.object({ notice });
 export const PriorityInput = z.object({ priority: Priority, reason });
 export const DecideInput = z.object({ agree: z.boolean(), decision: reason });
+
+export const PEOPLE = ["all", "riders", "drivers", "applicants", "suspended"] as const;
+export const PeopleFilter = RideFilter.pick({ q: true, page: true }).extend({ who: z.enum(PEOPLE).default("all") });
+export type PeopleFilter = z.infer<typeof PeopleFilter>;
+export const ReasonInput = z.object({ reason });
+export const CreditInput = WhyInput.extend({ amount: z.number().int().min(1).max(CREDIT_MOST) });
+export const DocumentInput = z.object({ document: z.enum(DOCUMENTS) });
+export const DriverDecisionInput = WhyInput.extend({ approve: z.boolean() });
 
 export const RideRow = z.object({
   id: z.string(),
@@ -108,7 +117,6 @@ export const StaffRide = TripView.extend({
   riderId: z.string(),
   driverId: z.string(),
   adjustment: z.number(),
-  creditUsed: z.number(),
   platformShare: z.number(),
   left: z.number(),
 });
@@ -121,6 +129,46 @@ export const DriversAnswer = z.object({ drivers: z.array(z.object({ id: z.string
 export const OpenedAnswer = z.object({ id: z.string() });
 /** Whether the money moved, or waits for a manager. */
 export const MoneyAnswer = z.object({ state: ActionState });
+
+export const PersonRow = z.object({
+  id: z.string(),
+  sample: z.boolean(),
+  name: z.string(),
+  /** "none" for a rider. */
+  driver: DriverStatus,
+  suspended: z.boolean(),
+  tier: z.enum(TIERS),
+  car: z.string(),
+  plate: z.string(),
+  rating: z.number().nullable(),
+  credit: z.number(),
+  rides: z.number(),
+  finished: z.number(),
+  cancelled: z.number(),
+  fares: z.number(),
+  lastAt: z.number(),
+});
+export type PersonRow = z.infer<typeof PersonRow>;
+export const PeopleAnswer = z.object({ now: z.number(), total: z.number(), page: z.number(), pages: z.number(), people: z.array(PersonRow) });
+export type PeopleAnswer = z.infer<typeof PeopleAnswer>;
+export const PersonAnswer = z.object({
+  now: z.number(),
+  person: PersonRow.extend({
+    online: z.boolean(),
+    since: z.number(),
+    appliedAt: z.number(),
+    suspendNotice: z.string(),
+    checked: z.array(z.enum(DOCUMENTS)),
+    creditLeft: z.number(),
+    /** The most this role may give at once. */
+    creditLimit: z.number(),
+  }),
+  rides: z.array(RideRow),
+  disputes: z.array(DisputeView),
+  actions: z.array(ActionView),
+  payouts: z.array(PayoutView),
+});
+export type PersonAnswer = z.infer<typeof PersonAnswer>;
 
 /** A rider's or driver's own case, as they may see it. */
 export const CaseView = z.object({

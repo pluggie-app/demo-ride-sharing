@@ -11,8 +11,8 @@ import { DISPUTE_WORDS, PRIORITY_WORDS, ROLE_WORDS, actionTitle, changeOf, money
 export const Ref = ({ id }: { id: string }): JSX.Element => <span class="ref">{refOf(id)}</span>;
 export const Sample = (): JSX.Element => <Temp>Sample</Temp>;
 
-type Tone = "live" | "ask" | "good" | "off" | "bad";
-const Chip = ({ tone, children }: { tone: Tone; children: ComponentChildren }): JSX.Element => <span class={`chip chip-${tone}`}>{children}</span>;
+export type Tone = "live" | "ask" | "good" | "off" | "bad";
+export const Chip = ({ tone, children }: { tone: Tone; children: ComponentChildren }): JSX.Element => <span class={`chip chip-${tone}`}>{children}</span>;
 const RIDE_TONE: Record<Api.TripView["status"], Tone> = { searching: "ask", to_pickup: "live", waiting: "live", on_trip: "live", completed: "good", cancelled: "off", unmatched: "off" };
 export const RideStatus = ({ status }: { status: Api.TripView["status"] }): JSX.Element => <Chip tone={RIDE_TONE[status]}>{STATUS_WORDS[status]}</Chip>;
 const CASE_TONE: Record<DisputeStatus, Tone> = { open: "bad", in_review: "live", waiting: "ask", approval: "ask", refunded: "good", adjusted: "good", rejected: "off" };
@@ -50,7 +50,7 @@ export function Ask({ title, submit, onClose, send, children }: AskProps): JSX.E
     const data = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v)]));
     setBusy(true);
     setError("");
-    send(data).then(onClose, (err: unknown) => {
+    void Promise.resolve().then(() => send(data)).then(onClose, (err: unknown) => {
       setError(err instanceof ApiError || err instanceof Refused ? err.message : sentence(err));
       setBusy(false);
     });
@@ -218,7 +218,7 @@ const Plain = ({ moment }: { moment: Moment }): JSX.Element => (
 function Did({ action: a }: { action: ActionView }): JSX.Element {
   const change = changeOf(a);
   const fromPerson = a.role === "rider" || a.role === "driver";
-  const money = moneyWords(a.toRider, a.toDriver);
+  const money = a.kind === "credit" ? `${euros(a.toRider)} ride credit` : moneyWords(a.toRider, a.toDriver);
   return (
     <>
       <h3>

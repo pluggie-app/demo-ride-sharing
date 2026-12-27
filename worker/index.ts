@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { createApi } from "../src/server/api";
 import { createGateway } from "../src/server/gateway";
+import { PeopleDesk } from "../src/server/people-desk";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
 import { Support } from "../src/server/support";
@@ -33,6 +34,7 @@ function app(env: Env): NonNullable<typeof ready> {
     api: createApi({
       rides,
       support,
+      desk: PeopleDesk.over(gateway, support),
       sessions: new Sessions(`${cfg.JOB_KEY}:${cfg.PLUGGIE_TOKEN}`),
       allow: async (bucket, who) => (await limits[bucket].limit({ key: who })).success,
       log: (line) => console.error(line),

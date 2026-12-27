@@ -1,16 +1,17 @@
 import type * as z from "zod";
-import type { StaffActor } from "../core/people";
-import type { ActionData, DisputeData } from "../core/support";
+import { checkedOf, type StaffActor } from "../core/people";
+import { creditLimitOf, type ActionData, type DisputeData } from "../core/support";
 import type { TripData } from "../core/trip";
 import { shares } from "../shared/fares";
 import * as Staff from "../shared/staff";
-import { json, tripView, type Call, type Handler } from "./api";
+import { json, payoutView, tripView, type Call, type Handler } from "./api";
 import { RideError } from "../core/errors";
+import type { HeldPerson, PeopleDesk, PersonSums } from "./people-desk";
 import type { Held } from "./records";
 import { isSampleId } from "./sample";
 import { leftToRefund, rideLabel, type Case, type Support } from "./support";
 
-const personId = (key: string): string => /^sample:(.+)$/.exec(key)?.[1] ?? "";
+const personId = (key: string, own?: Map<string, string>): string => /^(?:sample|.+:s):([0-9a-f-]{36})$/.exec(key)?.[1] ?? own?.get(key) ?? "";
 
 const rideRow = (r: Held<TripData>, dispute: Held<DisputeData> | null): Staff.RideRow => ({
   id: r.id,
@@ -28,13 +29,12 @@ const rideRow = (r: Held<TripData>, dispute: Held<DisputeData> | null): Staff.Ri
   dispute: dispute?.data.status ?? null,
 });
 
-const staffRide = (r: Held<TripData>): Staff.StaffRide => ({
+const staffRide = (r: Held<TripData>, own?: Map<string, string>): Staff.StaffRide => ({
   ...tripView({ id: r.id, data: r.data }),
   sample: isSampleId(r.id),
-  riderId: personId(r.data.rider_key),
-  driverId: personId(r.data.driver_key),
+  riderId: personId(r.data.rider_key, own),
+  driverId: personId(r.data.driver_key, own),
   adjustment: r.data.adjustment,
-  creditUsed: r.data.credit_used,
   platformShare: shares(r.data.fare).platform,
   left: leftToRefund(r.data),
 });
@@ -80,6 +80,20 @@ const disputeView = ({ id, data: d }: Held<DisputeData>): Staff.DisputeView => (
   answer: d.answer,
 });
 
+const personRow = ({ id, data: p }: HeldPerson, sums: PersonSums): Staff.PersonRow => ({
+  id,
+  sample: isSampleId(id),
+  name: p.name,
+  driver: p.driver_status,
+  suspended: p.suspended,
+  tier: p.tier,
+  car: p.car,
+  plate: p.plate,
+  rating: p.stars_count > 0 ? p.stars_total / p.stars_count : null,
+  credit: p.credit,
+  ...sums,
+});
+
 const CASE_STATUS = { open: "received", in_review: "looking", approval: "looking", waiting: "waiting", refunded: "closed", adjusted: "closed", rejected: "closed" } as const;
 
 /** Built from the few fields the person may see, so nothing internal can slip in. */
@@ -101,13 +115,14 @@ export function caseView({ dispute: { data: d }, messages }: Case, party: "rider
 
 export interface StaffDeps {
   support: Support;
+  desk: PeopleDesk;
   read: <S extends z.ZodType>(request: Request, schema: S) => Promise<z.infer<S>>;
   asStaff: (call: Call) => StaffActor;
   now: () => number;
 }
 
 /** The staff panel's calls. Each asks the core, which refuses what the role may not do. */
-export function staffRoutes({ support, read, asStaff, now }: StaffDeps): Record<string, Handler> {
+export function staffRoutes({ support, desk, read, asStaff, now }: StaffDeps): Record<string, Handler> {
   const done = (): Response => json({ ok: true });
   const money = (a: Held<ActionData>): Response => json({ state: a.data.state } satisfies z.infer<typeof Staff.MoneyAnswer>);
 
@@ -119,8 +134,9 @@ export function staffRoutes({ support, read, asStaff, now }: StaffDeps): Record<
       return json({ ...found, now: now(), rides: found.rides.map((r) => rideRow(r, r.dispute)) } satisfies Staff.RidesAnswer);
     },
     "GET /staff/rides/:id": async (c) => {
-      const p = await support.ridePage(asStaff(c), c.id);
-      return json({ now: now(), ride: staffRide(p.ride), actions: p.actions.map(actionView), disputes: p.disputes.map(disputeView) } satisfies Staff.RideAnswer);
+      const actor = asStaff(c);
+      const [p, own] = await Promise.all([support.ridePage(actor, c.id), isSampleId(c.id) ? undefined : desk.idsOf(actor)]);
+      return json({ now: now(), ride: staffRide(p.ride, own), actions: p.actions.map(actionView), disputes: p.disputes.map(disputeView) } satisfies Staff.RideAnswer);
     },
     "GET /staff/rides/:id/drivers": async (c) => json({ drivers: await support.driversFor(asStaff(c), c.id) }),
     "POST /staff/rides/:id/notes": async (c) => {
@@ -164,8 +180,9 @@ export function staffRoutes({ support, read, asStaff, now }: StaffDeps): Record<
       return json({ now: now(), disputes: rows, approvals: approvals.map(actionView) } satisfies Staff.DisputesAnswer);
     },
     "GET /staff/disputes/:id": async (c) => {
-      const p = await support.disputePage(asStaff(c), c.id);
-      return json({ now: now(), dispute: disputeView(p.dispute), ride: staffRide(p.ride), actions: p.actions.map(actionView) } satisfies Staff.DisputeAnswer);
+      const actor = asStaff(c);
+      const [p, own] = await Promise.all([support.disputePage(actor, c.id), isSampleId(c.id) ? undefined : desk.idsOf(actor)]);
+      return json({ now: now(), dispute: disputeView(p.dispute), ride: staffRide(p.ride, own), actions: p.actions.map(actionView) } satisfies Staff.DisputeAnswer);
     },
     "POST /staff/disputes/:id/take": async (c) => {
       await support.take(asStaff(c), c.id);
@@ -199,6 +216,67 @@ export function staffRoutes({ support, read, asStaff, now }: StaffDeps): Record<
       await support.reject(actor, c.id, await read(c.request, Staff.WhyInput));
       return done();
     },
+    "GET /staff/people": async (c) => {
+      const filter = Staff.PeopleFilter.safeParse(Object.fromEntries(c.url.searchParams));
+      if (!filter.success) throw new RideError("bad_request");
+      const found = await desk.search(asStaff(c), filter.data);
+      return json({ ...found, now: now(), people: found.people.map((p) => personRow(p.person, p.sums)) } satisfies Staff.PeopleAnswer);
+    },
+    "GET /staff/people/:id": async (c) => {
+      const actor = asStaff(c);
+      const p = await desk.page(actor, c.id);
+      const { data } = p.person;
+      const about = new Map(p.disputes.map((d) => [d.data.ride_id, d]));
+      return json({
+        now: now(),
+        person: {
+          ...personRow(p.person, p.sums),
+          online: data.online_until > now(),
+          since: data.created_at,
+          appliedAt: data.applied_at,
+          suspendNotice: data.suspend_notice,
+          checked: checkedOf(data),
+          creditLeft: p.creditLeft,
+          creditLimit: creditLimitOf(actor.role),
+        },
+        rides: p.rides.map((r) => rideRow(r, about.get(r.id) ?? null)),
+        disputes: p.disputes.map(disputeView),
+        actions: p.actions.map(actionView),
+        payouts: p.payouts.map((x) => payoutView(x.id, x.data)),
+      } satisfies Staff.PersonAnswer);
+    },
+    "POST /staff/people/:id/suspend": async (c) => {
+      const actor = asStaff(c);
+      await desk.suspend(actor, c.id, await read(c.request, Staff.WhyInput));
+      return done();
+    },
+    "POST /staff/people/:id/restore": async (c) => {
+      const actor = asStaff(c);
+      await desk.restore(actor, c.id, (await read(c.request, Staff.ReasonInput)).reason);
+      return done();
+    },
+    "POST /staff/people/:id/credit": async (c) => {
+      const actor = asStaff(c);
+      const { amount, ...why } = await read(c.request, Staff.CreditInput);
+      await desk.credit(actor, c.id, amount, why);
+      return done();
+    },
+    "POST /staff/people/:id/credit/resume": async (c) => {
+      await desk.resumeCredit(asStaff(c), c.id);
+      return done();
+    },
+    "POST /staff/people/:id/documents": async (c) => {
+      const actor = asStaff(c);
+      await desk.checkDocument(actor, c.id, (await read(c.request, Staff.DocumentInput)).document);
+      return done();
+    },
+    "POST /staff/people/:id/decision": async (c) => {
+      const actor = asStaff(c);
+      const { approve, ...why } = await read(c.request, Staff.DriverDecisionInput);
+      await desk.decideDriver(actor, c.id, approve, why);
+      return done();
+    },
+
     "POST /staff/actions/:id/decide": async (c) => {
       const actor = asStaff(c);
       const { agree, decision } = await read(c.request, Staff.DecideInput);

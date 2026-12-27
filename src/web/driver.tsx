@@ -201,12 +201,18 @@ function Shift({ first, streets }: { first: Api.DriverView; streets: Streets }):
   else
     body = (
       <>
-        <h1>Ready to drive?</h1>
+        {driver.suspended && (
+          <section class="account account-stop" role="status">
+            <h2>Your account is paused</h2>
+            <p>{driver.suspendNotice}</p>
+          </section>
+        )}
+        <h1>{driver.suspended ? "No new rides for now" : "Ready to drive?"}</h1>
         {!useGps && <PlaceField id="stand" label="Where you wait" value={stand} onPick={setStand} />}
         <label class="check">
           <input type="checkbox" checked={useGps} onChange={(e) => setUseGps(e.currentTarget.checked)} /> Use this device's position
         </label>
-        <Button busy={busy} disabled={useGps && !gps} onClick={() => online(true)}>
+        <Button busy={busy} disabled={driver.suspended || (useGps && !gps)} onClick={() => online(true)}>
           {useGps && !gps ? "Finding you…" : "Go online"}
         </Button>
         <dl class="facts">

@@ -12,6 +12,9 @@ export type ErrorCode =
   | "driver_short"
   | "money_waiting"
   | "same_value"
+  | "suspended"
+  | "documents_missing"
+  | "over_limit"
   | "too_many"
   | "unavailable";
 

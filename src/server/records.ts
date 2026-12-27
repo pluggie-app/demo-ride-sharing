@@ -71,6 +71,11 @@ export class Records {
     return { id: id === "" ? row.id : id, row: row.id, data: row.data };
   }
 
+  /** A sample as it was before the visit changed it. */
+  original<K extends Shared>(actor: StaffActor, kind: K, id: string): DataOf[K] | null {
+    return this.sample(actor, kind).find((s) => s.id === id)?.data ?? null;
+  }
+
   /** Everything of one kind, newest first. `only` narrows both the visit's rows and the samples, so it must be a field that never changes. */
   async all<K extends Shared>(actor: StaffActor, kind: K, only: { field: keyof DataOf[K] & string; value: string } | null = null): Promise<Held<DataOf[K]>[]> {
     const where = [eq("scope", actor.scope), ...(only ? [eq(only.field, only.value)] : [])];

@@ -1,3 +1,4 @@
+import type { Document } from "../../core/people";
 import type { ActionKind, DisputeReason, DisputeStatus, Priority, StaffRole } from "../../core/support";
 import type { ActionView } from "../../shared/staff";
 import { STATUS_WORDS, euros } from "../ui";
@@ -32,7 +33,9 @@ export const DISPUTE_WORDS: Record<DisputeStatus, string> = {
 };
 export const PRIORITY_WORDS: Record<Priority, string> = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 
-const ACTION_WORDS: Record<ActionKind, string> = {
+export const DOCUMENT_WORDS: Record<Document, string> = { licence: "Driving licence", insurance: "Insurance", registration: "Car papers" };
+
+export const ACTION_WORDS: Record<ActionKind, string> = {
   note: "Internal note",
   message: "Message",
   evidence: "Evidence",
@@ -56,7 +59,7 @@ const ACTION_WORDS: Record<ActionKind, string> = {
   close_message: "Message answered",
 };
 export const actionTitle = (a: ActionView): string => {
-  const money = a.kind === "refund" || a.kind === "correct_fare" || a.kind === "adjust_driver";
+  const money = a.kind === "refund" || a.kind === "correct_fare" || a.kind === "adjust_driver" || a.kind === "credit";
   if (a.state === "approval") return `${ACTION_WORDS[a.kind]}, waiting for approval`;
   if (a.state === "declined") return `${ACTION_WORDS[a.kind]}, declined`;
   if (a.state === "failed") return `${ACTION_WORDS[a.kind]}, failed`;
@@ -65,7 +68,7 @@ export const actionTitle = (a: ActionView): string => {
 };
 
 const MONEY: readonly ActionKind[] = ["refund", "correct_fare", "adjust_driver", "credit", "pay_out"];
-const words: Record<string, string> = { ...STATUS_WORDS, ...DISPUTE_WORDS, ...PRIORITY_WORDS };
+const words: Record<string, string> = { ...STATUS_WORDS, ...DISPUTE_WORDS, ...PRIORITY_WORDS, ...DOCUMENT_WORDS, pending: "Applied", approved: "Approved", declined: "Declined" };
 /** What an action changed, in words: a status, a name, or an amount. */
 export const changeOf = (a: ActionView): { before: string; after: string } | null => {
   if (a.before === "" && a.after === "") return null;
