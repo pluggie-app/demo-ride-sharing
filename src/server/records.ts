@@ -45,7 +45,7 @@ export class Records {
   }
 
   /** Removes what demo visits left behind. A run stops at forty rows, as a free Worker may only make so many calls. */
-  async sweep(before: number): Promise<number> {
+  async sweep(before: number): Promise<{ removed: number; left: number }> {
     const old = await Promise.all(
       ([["rides", "requested_at"], ["people", "created_at"], ["payouts", "requested_at"], ["messages", "sent_at"], ["disputes", "opened_at"], ["actions", "at"]] as const).map(async ([kind, stamp]) => {
         const store: Collection<never> = this[kind] as unknown as Collection<never>;
@@ -55,7 +55,8 @@ export class Records {
     );
     const removals = old.flat().slice(0, 40);
     await Promise.all(removals.map((remove) => remove()));
-    return removals.length;
+    const counts = await Promise.all([this.rides, this.people, this.payouts, this.messages, this.disputes, this.actions].map((c) => c.count()));
+    return { removed: removals.length, left: counts.reduce((sum, n) => sum + n, 0) };
   }
 
   private store<K extends Shared>(kind: K): Collection<never> {

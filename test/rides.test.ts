@@ -212,7 +212,7 @@ describe("demo visits", () => {
     await rides.request(rider, order());
     await rides.request(actor("demo-1:rider", "demo-1"), order());
     clock += 25 * 60 * 60_000;
-    expect(await Support.over(pluggie, rides, () => clock).sweepDemo()).toBe(2);
+    expect(await Support.over(pluggie, rides, () => clock).sweepDemo()).toEqual({ removed: 2, left: 2 });
     expect(pluggie.rows.get("wf_trips")?.size).toBe(1);
   });
 });
