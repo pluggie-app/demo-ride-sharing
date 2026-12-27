@@ -8,6 +8,7 @@ import { shares } from "../shared/fares";
 import { PluggieError } from "./gateway";
 import type { Rides } from "./rides";
 import { staffRoutes, caseView } from "./staff-api";
+import type { Office } from "./office";
 import type { PeopleDesk } from "./people-desk";
 import type { Support } from "./support";
 import * as Staff from "../shared/staff";
@@ -17,6 +18,7 @@ export interface ApiDeps {
   rides: Rides;
   support: Support;
   desk: PeopleDesk;
+  office: Office;
   sessions: Sessions;
   now?: () => number;
   /** False when this caller has asked too often. */
@@ -130,7 +132,7 @@ const sinceOf = (s: SessionData): number => s.since ?? s.until - DEMO_SECONDS * 
 export const json = (body: unknown, init: ResponseInit = {}): Response =>
   Response.json(body, { ...init, headers: { "cache-control": "no-store", ...init.headers } });
 
-export function createApi({ rides, support, desk, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
+export function createApi({ rides, support, desk, office, sessions, now = Date.now, allow, log = () => undefined }: ApiDeps): (request: Request) => Promise<Response> {
   const read = async <S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> => {
     if (!request.headers.get("content-type")?.startsWith("application/json")) throw new RideError("bad_request", "not JSON");
     if (Number(request.headers.get("content-length") ?? 0) > 20_000) throw new RideError("bad_request", "too large");
@@ -273,7 +275,7 @@ export function createApi({ rides, support, desk, sessions, now = Date.now, allo
       return done();
     },
 
-    ...staffRoutes({ support, desk, read, asStaff, now }),
+    ...staffRoutes({ support, desk, office, read, asStaff, now }),
   };
 
   const match = (method: string, path: string): [Handler, string] | null => {

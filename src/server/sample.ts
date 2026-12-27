@@ -1,4 +1,4 @@
-import type { PersonData, PayoutData, Person } from "../core/people";
+import type { MessageData, PersonData, PayoutData, Person } from "../core/people";
 import { DUE_MS, PRIORITY_OF, type Action, type ActionData, type Dispute, type DisputeData, type DisputeReason, type DisputeStatus } from "../core/support";
 import type { Trip, TripData } from "../core/trip";
 import { TIERS, fareFor, shares } from "../shared/fares";
@@ -16,6 +16,7 @@ export interface Sample {
   disputes: Dispute[];
   actions: Action[];
   payouts: Row<PayoutData>[];
+  messages: Row<MessageData>[];
 }
 
 const MIN = 60_000;
@@ -28,7 +29,7 @@ const BUSY_FROM = 3 * HOUR;
 const BUSY_UNTIL = 12 * HOUR;
 const BUSY_GAP = 5 * MIN;
 
-const KINDS = { ride: "1", person: "2", dispute: "3", action: "4", payout: "5" } as const;
+const KINDS = { ride: "1", person: "2", dispute: "3", action: "4", payout: "5", message: "6" } as const;
 const sampleId = (kind: keyof typeof KINDS, n: number): string =>
   // The odd factor spreads the last digits, which are the reference people read out.
   `5a3b1e00-000${KINDS[kind]}-4000-8000-${((n * 7_368_787 + 1_193_046) % 0x1000000).toString(16).padStart(12, "0")}`;
@@ -61,6 +62,7 @@ export const DRIVER_COUNT = 32;
 const RIDER_COUNT = 68;
 export const DESK = ["Noor (support)", "Felix (support)", "Mila (support)"];
 const MANAGER = "Ada (operations)";
+const CASHIER = "Ines (finance)";
 
 const person = (n: number, anchor: number): PersonData => {
   const roll = dice(n + 71);
@@ -323,6 +325,38 @@ function payouts(rides: Trip[], people: Person[], anchor: number): Row<PayoutDat
   return out;
 }
 
+/** The rest of the staff's week: people paid, checked and suspended. */
+function routine(from: number, people: Person[], paid: Row<PayoutData>[]): Action[] {
+  const out: Action[] = [];
+  const add = (part: Pick<ActionData, "kind" | "actor_role" | "actor_name" | "at"> & Partial<ActionData>): void => {
+    out.push(line(from + out.length, { target_kind: "person", target_id: "", target_label: "", ...part }));
+  };
+  paid.forEach(({ id, data: p }, n) => {
+    if (p.status === "paid") add({ kind: "pay_out", target_kind: "payout", target_id: id, target_label: p.driver_name, actor_role: "finance", actor_name: CASHIER, at: p.paid_at + n * 40_000, amount: p.amount, before: "requested", after: "paid", reason: "Weekly payout" });
+  });
+  people.forEach(({ id, data: p }, n) => {
+    const who = { target_id: id, target_label: p.name, actor_role: "ops" as const, actor_name: MANAGER };
+    if (p.suspended) add({ ...who, kind: "suspend", at: paid[0] ? paid[0].data.requested_at - n * HOUR : p.created_at, before: "Active", after: "Suspended", reason: p.driver_status === "none" ? "Three card payments failed in a row." : "The insurance on file ended.", notice: p.suspend_notice });
+    if (p.driver_status === "pending")
+      p.documents_ok.split(" ").forEach((document, k) => add({ ...who, kind: "review_document", at: p.applied_at + (20 + 9 * k) * MIN, after: document }));
+  });
+  return out;
+}
+
+const LETTERS: ReadonlyArray<{ topic: string; body: string }> = [
+  { topic: "ride", body: "I think I left a blue umbrella in the car this morning. Who can I ask?" },
+  { topic: "driver", body: "I drive an electric van and would like to join. Which papers do you need?" },
+  { topic: "other", body: "We run a small hotel by the port. Can we book rides for our guests and pay once a month?" },
+  { topic: "ride", body: "Can I book a car for tomorrow at six in the morning?" },
+  { topic: "privacy", body: "Please tell me how long you keep my trips." },
+  { topic: "ride", body: "The driver waited while I found my keys. Please thank them for me." },
+];
+const messages = (people: Person[], anchor: number): Row<MessageData>[] =>
+  LETTERS.map(({ topic, body }, n) => {
+    const name = pick(people.slice(DRIVER_COUNT), (n * 0.17 + 0.05) % 1).data.name;
+    return { id: sampleId("message", n), data: { scope: "sample", name, email: `person${n + 1}@example.com`, topic, body, done: false, sent_at: anchor - (n * 5 + 1) * HOUR - 13 * MIN } };
+  });
+
 const made = new Map<number, Sample>();
 
 /** The sample company as it stands for a visit that began at `anchor`. Later rides carry later times. */
@@ -337,7 +371,9 @@ export function sampleFor(anchor: number): Sample {
   for (let n = 0; n < quiet; n++) times.push(anchor - HISTORY_DAYS * DAY + ((n + roll()) * span) / quiet);
   for (let t = -BUSY_FROM; t < BUSY_UNTIL; t += BUSY_GAP) times.push(anchor + t + roll() * BUSY_GAP);
   const rides = times.map((t, n) => ride(n, Math.round(t), people));
-  const world = { rides, people, ...cases(rides, anchor), payouts: payouts(rides, people, anchor) };
+  const { disputes, actions } = cases(rides, anchor);
+  const paid = payouts(rides, people, anchor);
+  const world = { rides, people, disputes, actions: [...actions, ...routine(actions.length, people, paid)], payouts: paid, messages: messages(people, anchor) };
   // One worker serves many visits; a handful of worlds is enough to keep.
   if (made.size >= 8) made.delete(made.keys().next().value ?? 0);
   made.set(anchor, world);
