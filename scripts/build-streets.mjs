@@ -33,7 +33,10 @@ for (const w of ways) {
 const reach = (start, next) => {
   const seen = new Set([start]);
   const stack = [start];
-  while (stack.length > 0) for (const n of next.get(stack.pop()) ?? []) if (!seen.has(n)) seen.add(n) && stack.push(n);
+  while (stack.length > 0) for (const n of next.get(stack.pop()) ?? []) if (!seen.has(n)) {
+    seen.add(n);
+    stack.push(n);
+  }
   return seen;
 };
 const back = new Map();
@@ -65,7 +68,9 @@ for (const e of edges) {
     if (run.length > 1) roads.push([e.name, e.rank, e.oneway ? 1 : 0, ...run]);
     run = [];
   };
-  for (const n of e.ids) best.has(n) ? run.push(idOf(n)) : flush();
+  for (const n of e.ids)
+    if (best.has(n)) run.push(idOf(n));
+    else flush();
   flush();
 }
 writeFileSync(to, JSON.stringify({ credit: "© OpenStreetMap contributors, ODbL", origin: [43.7, 7.4], names, nodes, roads }));
