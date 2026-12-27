@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { pluggieAccounts } from "../src/server/accounts";
 import { createApi } from "../src/server/api";
 import { createGateway } from "../src/server/gateway";

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /** How the app reaches Pluggie: content tools over MCP, every other service over the gateway. */
 export interface Gateway {

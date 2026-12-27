@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { Gateway } from "./gateway";
 import { inServiceArea, metresBetween, type LatLng } from "../shared/geo";
 import { RideError } from "../core/errors";

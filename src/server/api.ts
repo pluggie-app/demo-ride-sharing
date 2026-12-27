@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { RideError, type ErrorCode } from "../core/errors";
 import { LIVE, type Actor, type MessageData, type PayoutData, type Person } from "../core/people";
 import type { Trip } from "../core/trip";

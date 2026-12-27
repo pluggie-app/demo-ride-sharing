@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { PluggieError, type Gateway } from "./gateway";
 import { LEDGER_UNIT } from "./collections";
 import { CURRENCY, shares } from "../shared/fares";

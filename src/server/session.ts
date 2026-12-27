@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /** What the sealed cookie carries. The browser can neither read nor change it. */
 export const SessionData = z.discriminatedUnion("kind", [

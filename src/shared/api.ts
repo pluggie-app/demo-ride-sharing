@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { TIERS } from "./fares";
 
 /** The shapes the browser and the server share. Both sides parse with them. */

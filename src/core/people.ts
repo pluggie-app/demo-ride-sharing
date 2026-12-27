@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { TIERS } from "../shared/fares";
 
 const text = z.string().nullish().transform((v) => v ?? "");
