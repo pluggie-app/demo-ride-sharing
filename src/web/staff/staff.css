@@ -1071,8 +1071,16 @@
   .grid.audit td {
     grid-column: 1 / -1;
   }
+  .grid.audit .own {
+    margin-left: 0;
+  }
   .grid.audit td:nth-child(2) {
     grid-area: 1 / 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+    white-space: normal;
     font-weight: 650;
   }
   .grid.audit td:nth-child(1) {
