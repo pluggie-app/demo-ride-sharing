@@ -67,6 +67,17 @@ export const TripData = z.object({
   payment_tries: num,
   stars: num,
   comment: text,
+  /** Given back to the rider and taken from the driver by staff, all together. */
+  refunded: num,
+  refund_notice: text,
+  adjustment: num,
+  adjustment_notice: text,
+  credit_used: num,
+  /** The staff member who ended it, when staff did. */
+  cancelled_by: text,
+  cancel_notice: text,
+  /** Set on a visit's own copy of a ride from the sample history. */
+  sample_id: text,
 });
 export type TripData = z.infer<typeof TripData>;
 export interface Trip {

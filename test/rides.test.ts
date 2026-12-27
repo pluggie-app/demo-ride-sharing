@@ -3,10 +3,12 @@ import { LIVE, type Actor } from "../src/core/people";
 import { OFFER_MS, SIMULATED_AFTER_MS, advance, legMs } from "../src/core/trip";
 import { COLLECTIONS } from "../src/server/collections";
 import { Rides, type TripRequest } from "../src/server/rides";
+import { ActionData, DisputeData } from "../src/core/support";
 import { TripData } from "../src/core/trip";
 import { PersonData } from "../src/core/people";
 import { fareFor, shares } from "../src/shared/fares";
 import { PLACES } from "../src/shared/places";
+import { Support } from "../src/server/support";
 import { FakePluggie } from "./fake";
 
 let clock = 0;
@@ -39,13 +41,6 @@ async function driverOnline(key: string, scope = LIVE, at = place("station")): P
   await rides.setOnline(who, at);
   return who;
 }
-async function staffMember(key: string): Promise<Actor> {
-  const who = actor(key);
-  await rides.person(who);
-  for (const row of pluggie.rows.get("wf_people")?.values() ?? []) if (row["person_key"] === key) row["is_staff"] = true;
-  return who;
-}
-
 beforeEach(() => {
   clock = 1_800_000_000_000;
   pluggie = new FakePluggie();
@@ -197,15 +192,11 @@ describe("demo visits", () => {
     const trip = await rides.request(visitor, order());
     expect(trip.data.driver_key).toBe("");
     expect((await rides.driverDay(live)).trip).toBeNull();
-    const desk = actor("demo-2:staff", "demo-2");
-    await rides.prepareDemo(desk, "staff");
-    expect((await rides.desk(desk)).trips).toHaveLength(0);
-    expect((await rides.desk(desk)).drivers.map((d) => d.data.name)).toEqual(["Sample applicant"]);
   });
 
   it("gives a waiting demo driver a marked practice request, and a new one after a decline", async () => {
     const driver = actor("demo-1:driver", "demo-1");
-    await rides.prepareDemo(driver, "driver");
+    await rides.prepareDriver(driver);
     await rides.setOnline(driver, place("casino"));
     const first = (await rides.driverDay(driver)).trip;
     expect(first?.data).toMatchObject({ simulated_rider: true, status: "searching" });
@@ -221,34 +212,8 @@ describe("demo visits", () => {
     await rides.request(rider, order());
     await rides.request(actor("demo-1:rider", "demo-1"), order());
     clock += 25 * 60 * 60_000;
-    expect(await rides.sweepDemo()).toBe(1);
+    expect(await Support.over(pluggie, rides, () => clock).sweepDemo()).toBe(1);
     expect(pluggie.rows.get("wf_trips")?.size).toBe(1);
-  });
-});
-
-describe("staff", () => {
-  it("alone can open the desk and approve", async () => {
-    await expect(rides.desk(rider)).rejects.toMatchObject({ code: "forbidden" });
-    const boss = await staffMember("boss");
-    const eve = await applicant(actor("eve"));
-    await expect(rides.decideDriver(actor("eve"), eve, true)).rejects.toMatchObject({ code: "forbidden" });
-    await rides.decideDriver(boss, eve, true);
-    expect((await rides.setOnline(actor("eve"), place("casino"))).data.online_until).toBeGreaterThan(clock);
-  });
-
-  it("pays a payout once and only what the books owe", async () => {
-    const boss = await staffMember("boss");
-    const driver = await driverOnline("ana");
-    const trip = await rides.request(rider, order());
-    await rides.accept(driver, trip.id);
-    for (const step of ["arrive", "start", "complete"] as const) await rides.step(driver, trip.id, step);
-    const asked = await Promise.allSettled([rides.requestPayout(driver), rides.requestPayout(driver)]);
-    expect(asked.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const payout = (await rides.desk(boss)).payouts[0];
-    if (!payout) throw new Error("no payout");
-    await Promise.all([rides.payDriver(boss, payout.id), rides.payDriver(boss, payout.id)]);
-    expect(pluggie.balances.get("wayfare:live:paid-out")).toBe(shares(trip.data.fare).driver);
-    expect((await rides.earnings(driver)).owed).toBe(0);
   });
 });
 
@@ -256,6 +221,8 @@ it("every stored field has a column", () => {
   const columns = (name: string) => COLLECTIONS.find((c) => c.name === name)?.fields.map((f) => f.name).sort();
   expect(columns("wf_trips")).toEqual(Object.keys(TripData.shape).sort());
   expect(columns("wf_people")).toEqual(Object.keys(PersonData.shape).sort());
+  expect(columns("wf_disputes")).toEqual(Object.keys(DisputeData.shape).sort());
+  expect(columns("wf_actions")).toEqual(Object.keys(ActionData.shape).sort());
 });
 
 it("fares have a floor and split without losing a cent", () => {

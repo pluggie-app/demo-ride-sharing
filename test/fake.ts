@@ -11,7 +11,7 @@ interface Clause {
   value: unknown;
 }
 
-const UNIQUE = new Set(["request_key", "person_key", "payout_key"]);
+const UNIQUE = new Set(["request_key", "person_key", "payout_key", "dispute_key", "action_key"]);
 const OPS: Record<string, (have: unknown, want: unknown) => boolean> = {
   eq: (a, b) => a === b,
   ne: (a, b) => a !== undefined && a !== b,
@@ -40,9 +40,11 @@ export class FakePluggie implements Gateway {
   readonly balances = new Map<string, number>();
   readonly posted = new Set<string>();
   readonly charged = new Map<string, string>();
+  readonly payments = new Map<string, { amount: number; amountRefunded: number }>();
+  readonly refunds = new Map<string, { paymentId: string; amount: number }>();
   constructor(private readonly wait: () => Promise<void> = () => Promise.resolve()) {
     for (const side of ["live", "demo"])
-      for (const name of ["cash", "platform", "paid-out", "simulated-driver"]) this.balances.set(`wayfare:${side}:${name}`, 0);
+      for (const name of ["cash", "platform", "paid-out", "simulated-driver", "refunds", "credits"]) this.balances.set(`wayfare:${side}:${name}`, 0);
   }
 
   async mcp<S extends z.ZodType>(tool: string, args: Record<string, unknown>, schema: S): Promise<z.infer<S>> {
@@ -113,11 +115,25 @@ export class FakePluggie implements Gateway {
       return { candidate: near ? { location: at, address: {}, label: `Near ${near.name}, ${near.area}, Monaco` } : null };
     }
     if (call === "POST /payments/payments") {
-      const p = z.object({ idempotencyKey: z.string(), method: z.string() }).parse(body);
+      const p = z.object({ idempotencyKey: z.string(), method: z.string(), amount: z.number() }).parse(body);
       if (p.method === "fake:decline") throw new PluggieError(call, 402, "E_PAYMENT_DECLINED", "card declined");
       const id = this.charged.get(p.idempotencyKey) ?? randomUUID();
       this.charged.set(p.idempotencyKey, id);
+      if (!this.payments.has(id)) this.payments.set(id, { amount: p.amount, amountRefunded: 0 });
       return { payment: { id, status: "succeeded" } };
+    }
+    if (call === "POST /payments/refunds") {
+      const r = z.object({ idempotencyKey: z.string(), paymentId: z.string(), amount: z.number().positive() }).parse(body);
+      const payment = this.payments.get(r.paymentId);
+      if (!payment) throw new PluggieError(call, 404, "E_NOT_FOUND", "no payment");
+      if (!this.refunds.has(r.idempotencyKey)) {
+        const left = payment.amount - payment.amountRefunded;
+        if (left === 0) throw new PluggieError(call, 409, "E_CONFLICT", "only a captured payment can be refunded");
+        if (r.amount > left) throw new PluggieError(call, 422, "E_REFUND_EXCEEDS", "more than is left");
+        this.refunds.set(r.idempotencyKey, r);
+        payment.amountRefunded += r.amount;
+      }
+      return { payment };
     }
     if (call === "POST /ledger/accounts") {
       const { key } = z.object({ key: z.string() }).parse(body);
@@ -131,7 +147,7 @@ export class FakePluggie implements Gateway {
       for (const e of p.entries) {
         const have = this.balances.get(e.account);
         if (have === undefined) throw new PluggieError(call, 404, "E_NOT_FOUND", e.account);
-        if (have + e.amount < 0 && !e.account.endsWith(":cash")) throw new PluggieError(call, 422, "E_LEDGER_INSUFFICIENT", e.account);
+        if (have + e.amount < 0 && !/:(cash|refunds)$/.test(e.account)) throw new PluggieError(call, 422, "E_INSUFFICIENT_FUNDS", e.account);
       }
       for (const e of p.entries) this.balances.set(e.account, (this.balances.get(e.account) ?? 0) + e.amount);
       this.posted.add(p.idempotencyKey);

@@ -3,6 +3,7 @@ import { createApi } from "../src/server/api";
 import { createGateway } from "../src/server/gateway";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
+import { Support } from "../src/server/support";
 
 const EnvSchema = z.object({
   PLUGGIE_API_URL: z.url(),
@@ -19,16 +20,19 @@ interface Env extends Record<string, unknown> {
   WRITES: Limiter;
 }
 
-let ready: { rides: Rides; api: (request: Request) => Promise<Response> } | undefined;
+let ready: { support: Support; api: (request: Request) => Promise<Response> } | undefined;
 function app(env: Env): NonNullable<typeof ready> {
   if (ready) return ready;
   const cfg = EnvSchema.parse(env);
-  const rides = new Rides(createGateway({ baseUrl: cfg.PLUGGIE_API_URL, token: cfg.PLUGGIE_TOKEN, fetch: (i, o) => fetch(i, o) }));
+  const gateway = createGateway({ baseUrl: cfg.PLUGGIE_API_URL, token: cfg.PLUGGIE_TOKEN, fetch: (i, o) => fetch(i, o) });
+  const rides = new Rides(gateway);
+  const support = Support.over(gateway, rides);
   const limits = { read: env.READS, write: env.WRITES };
   ready = {
-    rides,
+    support,
     api: createApi({
       rides,
+      support,
       sessions: new Sessions(`${cfg.JOB_KEY}:${cfg.PLUGGIE_TOKEN}`),
       allow: async (bucket, who) => (await limits[bucket].limit({ key: who })).success,
       log: (line) => console.error(line),
@@ -42,6 +46,6 @@ export default {
     return new URL(request.url).pathname.startsWith("/api/") ? app(env).api(request) : env.ASSETS.fetch(request);
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await app(env).rides.sweepDemo();
+    await app(env).support.sweepDemo();
   },
 };

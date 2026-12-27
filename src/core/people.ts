@@ -1,4 +1,5 @@
 import * as z from "zod";
+import type { StaffRole } from "./support";
 import { TIERS } from "../shared/fares";
 
 const text = z.string().nullish().transform((v) => v ?? "");
@@ -25,6 +26,13 @@ export const PersonData = z.object({
   stars_total: num,
   stars_count: num,
   created_at: num,
+  credit: num,
+  suspended: z.boolean().nullish().transform((v) => v ?? false),
+  suspend_notice: text,
+  /** The checked documents, by name, with spaces between. */
+  documents_ok: text,
+  /** Set on a visit's own copy of a person from the sample history. */
+  sample_id: text,
 });
 export type PersonData = z.infer<typeof PersonData>;
 export interface Person {
@@ -63,4 +71,10 @@ export interface Actor {
   key: string;
   scope: string;
   name: string;
+}
+
+/** A staff member of one visit. `since` is when the visit began, which fixes its sample history. */
+export interface StaffActor extends Actor {
+  role: StaffRole;
+  since: number;
 }

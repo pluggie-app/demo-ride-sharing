@@ -32,7 +32,6 @@ const CAR_WRITE_MS = 5_000;
 /** A new practice request comes at most this often while a demo driver waits. */
 const PRACTICE_EVERY_MS = 12_000;
 const PRACTICE_REST_MS = 20_000;
-const DEMO_LIFE_MS = 24 * 60 * 60_000;
 
 export interface Spot extends LatLng {
   label: string;
@@ -58,13 +57,6 @@ export interface Earnings {
   owed: number;
   requested: number;
 }
-export interface Desk {
-  trips: Trip[];
-  drivers: Person[];
-  payouts: Row<PayoutData>[];
-  messages: Row<MessageData>[];
-}
-
 const newPerson = (actor: Actor, now: number): PersonData => ({
   person_key: actor.key,
   scope: actor.scope,
@@ -82,6 +74,11 @@ const newPerson = (actor: Actor, now: number): PersonData => ({
   stars_total: 0,
   stars_count: 0,
   created_at: now,
+  credit: 0,
+  suspended: false,
+  suspend_notice: "",
+  documents_ok: "",
+  sample_id: "",
 });
 
 export class Rides {
@@ -116,29 +113,11 @@ export class Rides {
     return row;
   }
 
-  /** The prepared sample person a demo visit starts from. */
-  async prepareDemo(actor: Actor, as: "rider" | "driver" | "staff"): Promise<void> {
+  /** The approved driver a demo visit drives as. */
+  async prepareDriver(actor: Actor): Promise<void> {
     if (actor.scope === LIVE) throw new RideError("forbidden");
-    if (as === "rider") return;
     const now = this.now();
-    const base = newPerson(actor, now);
-    if (as === "driver") {
-      await this.people.create({ ...base, driver_status: "approved", tier: "comfort", car: "Sample car, blue", plate: "DEMO 01", applied_at: now });
-      return;
-    }
-    await Promise.all([
-      this.people.create({ ...base, is_staff: true }),
-      this.people.create({
-        ...base,
-        person_key: `${actor.scope}:applicant`,
-        name: "Sample applicant",
-        driver_status: "pending",
-        tier: "xl",
-        car: "Sample van, white",
-        plate: "DEMO 02",
-        applied_at: now,
-      }),
-    ]);
+    await this.people.create({ ...newPerson(actor, now), driver_status: "approved", tier: "comfort", car: "Sample car, blue", plate: "DEMO 01", applied_at: now, documents_ok: "licence insurance registration" });
   }
 
   // Quotes
@@ -259,7 +238,7 @@ export class Rides {
     return won ? { id: trip.id, data: { ...trip.data, ...next } } : null;
   }
 
-  private async mustWrite(trip: Trip, change: Partial<TripData>): Promise<Trip> {
+  async mustWrite(trip: Trip, change: Partial<TripData>): Promise<Trip> {
     for (let tries = 0; tries < 3; tries++) {
       const done = await this.write(trip, change);
       if (done) return done;
@@ -278,7 +257,7 @@ export class Rides {
   }
 
   /** Brings a trip up to the present: hands out offers, moves simulated cars, collects the fare. */
-  private async settle(trip: Trip): Promise<Trip> {
+  async settle(trip: Trip): Promise<Trip> {
     if (trip.data.status === "searching") return this.match(trip);
     const next = advance(trip.data, this.now());
     if (next.status !== trip.data.status) {
@@ -540,49 +519,6 @@ export class Rides {
     return made.data;
   }
 
-  // Staff
-
-  private async staff(actor: Actor): Promise<void> {
-    if (!(await this.person(actor)).data.is_staff) throw new RideError("forbidden");
-  }
-
-  async desk(actor: Actor): Promise<Desk> {
-    await this.staff(actor);
-    const scope = eq("scope", actor.scope);
-    const [trips, drivers, payouts, messages] = await Promise.all([
-      this.trips.find({ where: [scope], orderBy: { field: "requested_at", dir: "desc" }, limit: 50 }),
-      this.people.find({ where: [scope, { field: "driver_status", op: "in", value: ["pending", "approved", "declined"] }], limit: 100 }),
-      this.payouts.find({ where: [scope], orderBy: { field: "requested_at", dir: "desc" } }),
-      this.messages.find({ where: [scope], orderBy: { field: "sent_at", dir: "desc" } }),
-    ]);
-    const now = this.now();
-    // Shown where they are now; the next read by their own rider or driver writes it down.
-    return { trips: trips.map((t) => ({ id: t.id, data: advance(t.data, now) })), drivers, payouts, messages };
-  }
-
-  async decideDriver(actor: Actor, id: string, approve: boolean): Promise<void> {
-    await this.staff(actor);
-    const row = await this.people.get(id);
-    if (!row || row.data.scope !== actor.scope || row.data.driver_status === "none") throw new RideError("not_found");
-    await this.people.patch(id, approve ? { driver_status: "approved" } : { driver_status: "declined", online_until: 0 });
-  }
-
-  async payDriver(actor: Actor, id: string): Promise<void> {
-    await this.staff(actor);
-    const row = await this.payouts.get(id);
-    if (!row || row.data.scope !== actor.scope) throw new RideError("not_found");
-    if (row.data.status === "paid") return;
-    await this.money.bookPayout(row.data);
-    await this.payouts.patch(id, { status: "paid", paid_at: this.now() });
-  }
-
-  async closeMessage(actor: Actor, id: string): Promise<void> {
-    await this.staff(actor);
-    const row = await this.messages.get(id);
-    if (!row || row.data.scope !== actor.scope) throw new RideError("not_found");
-    await this.messages.patch(id, { done: true });
-  }
-
   // Everybody
 
   async sendMessage(scope: string, form: Pick<MessageData, "name" | "email" | "topic" | "body">): Promise<void> {
@@ -590,20 +526,6 @@ export class Rides {
   }
 
   /** Clears demo visits older than a day, a few at a time. */
-  async sweepDemo(): Promise<number> {
-    const before = this.now() - DEMO_LIFE_MS;
-    let removed = 0;
-    const sweep = async <T extends typeof TripData | typeof PersonData | typeof PayoutData | typeof MessageData>(c: Collection<T>, stamp: string): Promise<void> => {
-      const old = await c.find({ where: [{ field: "scope", op: "ne", value: LIVE }, { field: stamp, op: "lt", value: before }], limit: 10 });
-      for (const row of old) await c.remove(row.id);
-      removed += old.length;
-    };
-    await sweep(this.trips, "requested_at");
-    await sweep(this.people, "created_at");
-    await sweep(this.payouts, "requested_at");
-    await sweep(this.messages, "sent_at");
-    return removed;
-  }
 }
 
 export const driverShare = (trip: Trip): number => shares(trip.data.fare).driver;

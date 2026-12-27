@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { StaffView } from "./staff-view";
 import { TIERS } from "./fares";
 
 /** The shapes the browser and the server share. Both sides parse with them. */
@@ -16,12 +17,11 @@ export const TripInput = z.object({
 });
 export const CardInput = z.object({ card: z.enum(["approved", "declined"]) });
 export const RatingInput = z.object({ stars: z.number().int().min(1).max(5), comment: z.string().trim().max(500) });
-export const DemoRole = z.enum(["rider", "driver", "staff"]);
+export const DemoRole = z.enum(["rider", "driver", "support", "ops", "finance"]);
 export type DemoRole = z.infer<typeof DemoRole>;
 export const DemoInput = z.object({ as: DemoRole });
 export const OnlineInput = z.object({ at: Point.nullable() });
 export const PositionInput = z.object({ at: Point });
-export const DecisionInput = z.object({ approve: z.boolean() });
 export const MessageInput = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.email().max(200),
@@ -65,6 +65,13 @@ export const TripView = z.object({
   paymentId: z.string(),
   stars: z.number(),
   comment: z.string(),
+  /** What staff changed, in the words the people on the ride are given. */
+  refunded: z.number(),
+  refundNotice: z.string(),
+  driverAdjustment: z.number(),
+  adjustmentNotice: z.string(),
+  cancelledByStaff: z.boolean(),
+  cancelNotice: z.string(),
 });
 export type TripView = z.infer<typeof TripView>;
 
@@ -87,6 +94,7 @@ export const MeView = z.object({
   /** Null for a visitor who has not opened the demo. */
   demo: DemoRole.nullable(),
   driver: DriverView.nullable(),
+  staff: StaffView.nullable(),
 });
 export type MeView = z.infer<typeof MeView>;
 
@@ -118,24 +126,6 @@ export const EarningsAnswer = z.object({
   payouts: z.array(PayoutView),
 });
 export type EarningsAnswer = z.infer<typeof EarningsAnswer>;
-
-export const MessageView = z.object({
-  id: z.string(),
-  name: z.string(),
-  email: z.string(),
-  topic: z.string(),
-  body: z.string(),
-  done: z.boolean(),
-  sentAt: z.number(),
-});
-export const DeskAnswer = z.object({
-  now: z.number(),
-  trips: z.array(TripView),
-  drivers: z.array(DriverView),
-  payouts: z.array(PayoutView),
-  messages: z.array(MessageView),
-});
-export type DeskAnswer = z.infer<typeof DeskAnswer>;
 
 export const Places = z.object({ places: z.array(PlaceView) });
 export const Place = z.object({ place: PlaceView });
