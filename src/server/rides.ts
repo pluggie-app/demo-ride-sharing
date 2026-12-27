@@ -31,6 +31,7 @@ const HEARTBEAT_MS = 30_000;
 const CAR_WRITE_MS = 5_000;
 /** A new practice request comes at most this often while a demo driver waits. */
 const PRACTICE_EVERY_MS = 12_000;
+const PRACTICE_REST_MS = 20_000;
 const DEMO_LIFE_MS = 24 * 60 * 60_000;
 
 export interface Spot extends LatLng {
@@ -424,11 +425,12 @@ export class Rides {
     const settled = mine[0] ? await this.settle(mine[0]) : null;
     const active = settled && settled.data.driver_key === actor.key && isActive(settled.data.status) ? settled : null;
     if (active || !online) return { person, trip: active, justEnded: active ? null : settled };
-    const offered = await this.offerWaiting(actor, person, now);
+    const rested = now - (settled?.data.ended_at ?? 0) > PRACTICE_REST_MS;
+    const offered = await this.offerWaiting(actor, person, now, rested);
     return { person, trip: offered, justEnded: settled };
   }
 
-  private async offerWaiting(actor: Actor, person: Person, now: number): Promise<Trip | null> {
+  private async offerWaiting(actor: Actor, person: Person, now: number, rested: boolean): Promise<Trip | null> {
     const waiting = await this.trips.find({
       where: [eq("scope", actor.scope), eq("status", "searching")],
       orderBy: { field: "requested_at", dir: "asc" },
@@ -438,7 +440,7 @@ export class Rides {
       const settled = await this.settle(trip);
       if (settled.data.status === "searching" && settled.data.driver_key === actor.key) return settled;
     }
-    if (actor.scope === LIVE) return null;
+    if (actor.scope === LIVE || !rested) return null;
     return this.practiceRequest(actor, person, now);
   }
 
