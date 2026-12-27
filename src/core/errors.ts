@@ -6,6 +6,8 @@ export type ErrorCode =
   | "email_taken"
   | "weak_password"
   | "locked"
+  | "sign_up_closed"
+  | "unconfirmed"
   | "auth_unavailable"
   | "forbidden"
   | "not_found"

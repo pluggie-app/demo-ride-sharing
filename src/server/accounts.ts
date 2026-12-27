@@ -37,18 +37,21 @@ const Answer = z.object({
   refreshToken: z.string(),
   user: z.object({ id: z.string(), email: text, name: text }),
 });
+const Waiting = z.object({ status: z.literal("verification_sent") });
 const Refusal = z.object({ error: z.string(), code: z.string().optional() });
 const Claims = z.object({ sub: z.string(), email: text, name: text });
 
 const REFUSED: Record<string, ErrorCode> = {
   E_AUTH_INVALID_CREDENTIALS: "wrong_credentials",
   E_AUTH_LOCKED: "locked",
-  E_RATE_LIMITED: "locked",
+  E_AUTH_RATE_LIMITED: "locked",
+  E_AUTH_SIGN_UP_CLOSED: "sign_up_closed",
+  E_AUTH_EMAIL_NOT_VERIFIED: "unconfirmed",
   E_AUTH_EMAIL_TAKEN: "email_taken",
   E_AUTH_WEAK_PASSWORD: "weak_password",
   E_AUTH_SESSION_INVALID: "not_signed_in",
   E_AUTH_USER_DISABLED: "forbidden",
-  E_VALIDATION: "bad_request",
+  E_AUTH_INVALID_INPUT: "bad_request",
 };
 
 const identityOf = (u: Identity): Identity => ({ ...u, name: u.name || (u.email.split("@")[0] ?? "") });
@@ -71,7 +74,9 @@ export function pluggieAccounts(baseUrl: string, environmentId: string, fetchFn:
     throw new RideError(REFUSED[refusal.data.code ?? ""] ?? "auth_unavailable", refusal.data.error);
   };
   const session = async (path: string, body: unknown): Promise<SignedIn> => {
-    const a = Answer.parse(await post(path, body));
+    const answer = await post(path, body);
+    if (Waiting.safeParse(answer).success) throw new RideError("unconfirmed");
+    const a = Answer.parse(answer);
     return {
       identity: identityOf(a.user),
       tokens: { accessToken: a.accessToken, accessUntil: Date.now() + a.expiresIn * 1000, refreshToken: a.refreshToken },

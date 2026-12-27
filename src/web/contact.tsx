@@ -1,11 +1,17 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as Api from "../shared/api";
 import { post } from "./api";
 import { Button, Field, Problem, useForm } from "./ui";
 
 export function Contact(): JSX.Element {
   const [sent, setSent] = useState(false);
+  const thanks = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!sent) return;
+    thanks.current?.focus({ preventScroll: true });
+    thanks.current?.scrollIntoView({ block: "center" });
+  }, [sent]);
   const form = useForm(async (data) => {
     await post("/messages", Api.Done, data);
     setSent(true);
@@ -13,7 +19,9 @@ export function Contact(): JSX.Element {
   if (sent)
     return (
       <div class="sent" role="status">
-        <h2>Your message is with the operators</h2>
+        <h2 ref={thanks} tabIndex={-1}>
+          Your message is with the operators
+        </h2>
         <p>They read it on their desk. Wayfare does not send email yet, so an answer comes from a person, not from us automatically.</p>
         <Button kind="quiet" onClick={() => setSent(false)}>
           Write another

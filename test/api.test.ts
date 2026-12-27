@@ -104,3 +104,10 @@ it("says that accounts are closed while Pluggie Auth is off", async () => {
   expect(await answers(404)).toBe(false);
   expect(await answers(200)).toBe(true);
 });
+
+it("puts every way Pluggie Auth can refuse a sign-up into words", async () => {
+  const signUp = (status: number, body: unknown) => pluggieAccounts("https://pluggie.test", "env", () => Promise.resolve(Response.json(body, { status }))).signUp("a@example.com", "long enough", "A");
+  await expect(signUp(200, { status: "verification_sent", verificationId: "v", email: "a@example.com" })).rejects.toMatchObject({ code: "unconfirmed" });
+  await expect(signUp(403, { error: "closed", code: "E_AUTH_SIGN_UP_CLOSED" })).rejects.toMatchObject({ code: "sign_up_closed" });
+  await expect(signUp(429, { error: "slow down", code: "E_AUTH_RATE_LIMITED" })).rejects.toMatchObject({ code: "locked" });
+});

@@ -28,6 +28,8 @@ const SAY: Record<ErrorCode, [number, string]> = {
   email_taken: [409, "There is already an account with this email. Sign in instead."],
   weak_password: [422, "That password is too short or too easy to guess. Try a longer one."],
   locked: [429, "Too many tries. Wait a few minutes, then try again."],
+  sign_up_closed: [403, "New accounts are closed at the moment. You can still try the demo."],
+  unconfirmed: [403, "This address still has to be confirmed, and Wayfare cannot send email yet. You can still try the demo."],
   auth_unavailable: [503, "Accounts are not available right now. You can still try the demo."],
   forbidden: [403, "Your account cannot open this."],
   not_found: [404, "We could not find that."],

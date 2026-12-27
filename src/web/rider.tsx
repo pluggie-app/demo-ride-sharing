@@ -353,6 +353,20 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
         <p>{when(trip.endedAt)}</p>
         <h1>You have arrived</h1>
       </div>
+      {trip.payment === "failed" && (
+        <>
+          <Problem text="The test card was declined, so this fare is still open." />
+          <Button
+            busy={paying}
+            onClick={() => {
+              setPaying(true);
+              void act("pay", { card: "approved" }).finally(() => setPaying(false));
+            }}
+          >
+            {paying ? "Paying…" : "Pay with the card that works"}
+          </Button>
+        </>
+      )}
       <TripLine trip={trip} />
       <div class="receipt">
         <h2>
@@ -376,20 +390,6 @@ export function Receipt({ trip, act, again }: Pick<LiveTripProps, "trip" | "act"
         </dl>
         {trip.payment === "paid" && <p class="hint">Payment {trip.paymentId.slice(0, 8)}. No real money moved.</p>}
         {trip.payment === "none" && <p class="hint">Collecting the fare…</p>}
-        {trip.payment === "failed" && (
-          <>
-            <Problem text="The test card was declined, so this fare is still open." />
-            <Button
-              busy={paying}
-              onClick={() => {
-                setPaying(true);
-                void act("pay", { card: "approved" }).finally(() => setPaying(false));
-              }}
-            >
-              {paying ? "Paying…" : "Pay with the card that works"}
-            </Button>
-          </>
-        )}
       </div>
       {trip.stars > 0 ? (
         <p class="rated">
