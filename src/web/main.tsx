@@ -1,9 +1,9 @@
 import { render, type ComponentType, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type * as Api from "../shared/api";
-import { Account, Demo, SignIn, SignUp } from "./account";
 import { sentence } from "./api";
 import { Contact } from "./contact";
+import { Demo } from "./demo";
 import { DeskApp } from "./desk";
 import { DriverApp } from "./driver";
 import { Estimate } from "./estimate";
@@ -16,24 +16,23 @@ interface AppProps {
   me: Api.MeView;
   streets: Streets;
 }
-const PAGES: Record<string, { view: ComponentType<AppProps>; open?: boolean; staff?: boolean }> = {
+const PAGES: Record<string, { view: ComponentType<AppProps>; open?: boolean; side?: Api.DemoRole }> = {
   app: { view: RiderApp, open: true },
-  driver: { view: DriverApp },
-  desk: { view: DeskApp, staff: true },
+  driver: { view: DriverApp, side: "driver" },
+  desk: { view: DeskApp, side: "staff" },
   trips: { view: TripsPage },
-  account: { view: Account },
 };
-const ISLANDS: Record<string, ComponentType> = { estimate: Estimate, contact: Contact, "sign-in": SignIn, "sign-up": SignUp, demo: Demo, "demo-buttons": () => <DemoButtons /> };
+const ISLANDS: Record<string, ComponentType> = { estimate: Estimate, contact: Contact, demo: Demo, "demo-buttons": () => <DemoButtons />, "demo-driver": () => <DemoButtons roles={["driver"]} /> };
 
 function Signed({ page }: { page: string }): JSX.Element {
   const [ready, setReady] = useState<AppProps | null>(null);
   const [error, setError] = useState("");
-  const { view: View, open = false, staff = false } = PAGES[page] ?? { view: () => null };
+  const { view: View, open = false, side } = PAGES[page] ?? { view: () => null };
   const load = (): void => {
     setError("");
     Promise.all([whoAmI(), Streets.load()]).then(
       ([me, streets]) => {
-        if (!me.signedIn && !open) return location.replace(`/sign-in?next=/${page}`);
+        if (!me.demo && !open) return location.replace("/demo");
         setReady({ me, streets });
       },
       (err: unknown) => setError(sentence(err)),
@@ -47,13 +46,16 @@ function Signed({ page }: { page: string }): JSX.Element {
         <Loading label="Opening" />
       </div>
     );
-  if (staff && !ready.me.staff)
+  if (side && ready.me.demo !== side)
     return (
-      <div class="page-column narrow">
-        <h1>This desk is for operators</h1>
-        <p>Your account can ride and apply to drive. An operator is added by Wayfare, not from this site.</p>
-        <a href="/app">Plan a ride</a>
-      </div>
+      <>
+        <DemoBar me={ready.me} />
+        <div class="page-column narrow">
+          <h1>This is the {side === "staff" ? "operator" : "driver"} side</h1>
+          <p>Your demo visit is on another side at the moment. You can change over here or in the yellow bar.</p>
+          <DemoButtons roles={[side]} />
+        </div>
+      </>
     );
   return (
     <>
@@ -68,15 +70,14 @@ async function fillHeader(): Promise<void> {
   const box = document.querySelector("#who");
   if (!box) return;
   const me = await whoAmI();
-  if (!me.signedIn) return;
-  const links: [string, string][] = [["/app", "Ride"], ["/trips", "Trips"]];
-  if (me.driver?.status === "approved") links.push(["/driver", "Driver"]);
-  if (me.staff) links.push(["/desk", "Desk"]);
-  links.push(["/account", "Account"]);
+  if (!me.demo) return;
+  const links: Record<Api.DemoRole, [string, string][]> = {
+    rider: [["/app", "Ride"], ["/trips", "Trips"]],
+    driver: [["/driver", "Driver"]],
+    staff: [["/desk", "Desk"]],
+  };
   box.replaceChildren(
-    ...links
-      .filter(([href]) => !me.demo || href === "/account" || (me.demo === "rider" && (href === "/app" || href === "/trips")) || href === (me.demo === "staff" ? "/desk" : "/driver"))
-      .map(([href, label]) => {
+    ...links[me.demo].map(([href, label]) => {
         const a = document.createElement("a");
         a.href = href;
         a.textContent = label;

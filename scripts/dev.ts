@@ -4,7 +4,7 @@ import { extname, join, normalize } from "node:path";
 import { createApi } from "../src/server/api";
 import { Rides } from "../src/server/rides";
 import { Sessions } from "../src/server/session";
-import { FakeAccounts, FakePluggie } from "../test/fake";
+import { FakePluggie } from "../test/fake";
 import { buildSite } from "./build";
 
 /** The whole site on this computer, with an in-memory Pluggie. Nothing leaves the machine except map tiles. */
@@ -24,7 +24,6 @@ const TYPES: Record<string, string> = {
 await buildSite();
 const api = createApi({
   rides: new Rides(new FakePluggie(() => new Promise((r) => setTimeout(r, 120)))),
-  accounts: new FakeAccounts(),
   sessions: new Sessions("a session key for this computer only"),
   log: (line) => console.error(line),
 });

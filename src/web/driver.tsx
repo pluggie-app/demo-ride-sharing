@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { OFFER_MS, PACE, legMs } from "../core/trip";
 import * as Api from "../shared/api";
-import { TIERS, TIER_INFO } from "../shared/fares";
+import { TIER_INFO } from "../shared/fares";
 import { inServiceArea, type LatLng } from "../shared/geo";
 import { PLACES } from "../shared/places";
 import { get, post, sentence } from "./api";
@@ -10,55 +10,17 @@ import { useClock, useLoaded, usePolling } from "./hooks";
 import { LiveMap, type Pin } from "./map";
 import { PlaceField, type Spot } from "./place-field";
 import { pointAlong, stepAt, type Path, type Streets, type Turn } from "./streets";
-import { Button, Empty, Field, Icon, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useForm, useTopOn, when } from "./ui";
+import { Button, Empty, Icon, Loading, Problem, Stars, Temp, TripLine, euros, km, mins, useTopOn, when } from "./ui";
 
 export function DriverApp({ me, streets }: { me: Api.MeView; streets: Streets }): JSX.Element {
-  const [driver, setDriver] = useState(me.driver);
-  if (!driver || driver.status === "declined") return <Apply name={me.name} before={driver} done={setDriver} />;
-  if (driver.status === "pending")
+  if (!me.driver)
     return (
       <div class="page-column narrow">
-        <h1>We have your application</h1>
-        <p>
-          An operator checks each driver before the first trip. {driver.car}, {driver.plate}, sent {when(driver.appliedAt)}.
-        </p>
-        <Button kind="quiet" onClick={() => location.reload()}>
-          Check again
-        </Button>
-        <p>You can keep riding in the meantime, or see the driver side in a demo visit.</p>
-        <a href="/demo">Open the demo</a>
+        <h1>This demo visit has been cleared</h1>
+        <p>Leave it from the yellow bar, then open a new one.</p>
       </div>
     );
-  return <Shift first={driver} streets={streets} />;
-}
-
-function Apply({ name, before, done }: { name: string; before: Api.DriverView | null; done: (d: Api.DriverView) => void }): JSX.Element {
-  const form = useForm(async (data) => done(await post("/driver/apply", Api.DriverView, data)));
-  return (
-    <div class="page-column narrow">
-      <h1>Drive with Wayfare</h1>
-      <p>{before ? "Your last application was declined. You can change the details and send it again." : "Tell us about you and your car. An operator reads every application."}</p>
-      <form onSubmit={form.onSubmit}>
-        <Field label="Name riders see" name="name" autocomplete="name" maxLength={80} minLength={2} value={before?.name ?? name} />
-        <Field label="Car and colour" name="car" maxLength={60} minLength={2} hint="For example: Renault Zoe, blue" value={before?.car ?? ""} />
-        <Field label="Number plate" name="plate" maxLength={12} minLength={2} value={before?.plate ?? ""} />
-        <div class="field">
-          <label for="f-tier">Ride type you can offer</label>
-          <select id="f-tier" name="tier" defaultValue={before?.tier ?? "go"}>
-            {TIERS.map((t) => (
-              <option key={t} value={t}>
-                {TIER_INFO[t].label}: {TIER_INFO[t].line.toLowerCase()}, {TIER_INFO[t].seats} seats
-              </option>
-            ))}
-          </select>
-        </div>
-        {form.error && <Problem text={form.error} />}
-        <Button type="submit" busy={form.busy}>
-          {form.busy ? "Sending…" : "Send application"}
-        </Button>
-      </form>
-    </div>
-  );
+  return <Shift first={me.driver} streets={streets} />;
 }
 
 const TURN_WORDS: Record<Turn, string> = {

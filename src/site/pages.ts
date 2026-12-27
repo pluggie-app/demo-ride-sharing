@@ -62,7 +62,7 @@ ${island("estimate", '<div class="estimate waiting"></div>')}
 
 <section class="closing">
 <h2>Take it for a drive</h2>
-<p>Open a prepared rider or driver account. No sign-up. If nobody else is driving, a simulated driver takes your trip.</p>
+<p>Open the demo as a rider or a driver. No sign-up. A simulated driver or rider takes the other side.</p>
 ${island("demo-buttons")}
 </section>`;
 
@@ -78,13 +78,12 @@ const ride = `
 <section class="split"><h2>If plans change</h2><p>Cancel for free at any time before the trip starts. If no driver can be found, you are not charged.</p></section>`;
 
 const drive = `
-<section class="opening"><h1>Your car, your hours, ${share}% of the fare</h1><p class="lead">Go online when it suits you. Each offer says what you earn and where it goes, and you are free to decline.</p><p class="row"><a class="button main" href="/driver">Apply to drive</a><a class="button quiet" href="/demo">Try the driver side</a></p></section>
+<section class="opening"><h1>Your car, your hours, ${share}% of the fare</h1><p class="lead">Go online when it suits you. Each offer says what you earn and where it goes, and you are free to decline.</p></p>${island("demo-driver")}</section>
 <section class="split"><h2>What you earn</h2><div><div class="table-scroll" tabindex="0" role="region" aria-label="Driver earnings"><table><thead><tr><th scope="col">Fare</th><th scope="col">Yours</th><th scope="col">Wayfare</th></tr></thead><tbody>${[800, 1500, 2400].map((f) => `<tr><td>${euros(f)}</td><td><b>${euros((f * share) / 100)}</b></td><td>${euros((f * PLATFORM_PERCENT) / 100)}</td></tr>`).join("")}</tbody></table></div><p class="hint">Your share is booked when the rider has paid. Ask for a payout from your Earnings tab, and an operator pays it.</p></div></section>
 <section class="split"><h2>How to start</h2><ol class="route">
-<li><h3>Create an account</h3><p>The same one you ride with.</p></li>
-<li><h3>Tell us about the car</h3><p>Model, colour, number plate and the ride type it suits.</p></li>
-<li><h3>An operator checks it</h3><p>You see the decision on your driver page.</p></li>
+<li><h3>Open the driver side</h3><p>The demo gives you a car that is already approved.</p></li>
 <li><h3>Go online</h3><p>Offers come one at a time, with 20 seconds to answer.</p></li>
+<li><h3>Drive and get paid</h3><p>Follow the turns, finish the trip and ask for your payout. Every payment is a test.</p></li>
 </ol></section>
 <section class="split"><h2>On the road</h2><p>The next turn is always the biggest thing on screen, drawn like the signs you already read. The rest of the turns are one tap away.</p></section>`;
 
@@ -105,9 +104,9 @@ const cities = `
 const about = doc(
   "About Wayfare",
   "A complete ride-hailing service, built to be tried and taken apart.",
-  `<p>Wayfare has the three sides such a service needs: riders who want a car, drivers who offer one, and operators who keep it running. Each has its own account and its own screens, and the server decides who may do what.</p>
+  `<p>Wayfare has the three sides such a service needs: riders who want a car, drivers who offer one, and operators who keep it running. Each has its own screens, and the server decides who may do what.</p>
 <h2>It is a demonstration</h2><p>There is no Wayfare company and no fleet. You can really request, drive, pay with a test card, rate and be paid out. No car arrives and no money moves. Wherever something is simulated, a yellow label says so, like the yellow signs that mark a temporary road.</p>
-<h2>The simulated driver</h2><p>A ride needs two people. When no driver is online, a simulated one takes the trip, so that one person can see the whole journey. It follows the real streets, six times faster than traffic.</p>
+<h2>The simulated driver</h2><p>A ride needs two people. In the demo a simulated driver or rider plays the other side, so that one person can see the whole journey. It follows the real streets, six times faster than traffic.</p>
 <h2>Open source</h2><p>The code is <a href="https://github.com/pluggie-app/demo-ride-sharing">public on GitHub</a> under the MIT licence. The backend is <a href="/built-on-pluggie">Pluggie</a>.</p>`,
 );
 
@@ -115,7 +114,7 @@ const QUESTIONS: [string, [string, string][]][] = [
   [
     "Riding",
     [
-      ["Is a real car coming?", "Only if another visitor is driving and accepts your trip, and even then on screen only. Otherwise a simulated driver takes it, and the trip says so."],
+      ["Is a real car coming?", "No. A simulated driver takes your trip, and the trip says so."],
       ["How is the fare worked out?", 'From the street distance and time of the route, with the rates on the <a href="/ride">Ride page</a>. It is fixed when you request.'],
       ["Can I cancel?", "Yes, for free, until the trip starts."],
       ["Which card do I need?", "None. You choose between two test cards, one that works and one that is declined. Never type a real card number into this site. It has no field for one."],
@@ -125,16 +124,15 @@ const QUESTIONS: [string, [string, string][]][] = [
   [
     "Driving",
     [
-      ["How do I become a driver?", 'Create an account, then <a href="/driver">apply</a>. An operator reads each application.'],
+      ["How do I become a driver?", 'Open the <a href="/demo">demo</a> as a driver. The car is already approved. To see an approval, change to the operator side and open Drivers.'],
       ["What happens if I miss an offer?", "It goes to the next driver after 20 seconds. Nothing is held against you."],
       ["Why does the app stop offering me trips?", "Keep the driver page open while you are online. If it is closed for a while, you go offline by yourself."],
     ],
   ],
   [
-    "Your account",
+    "The demo",
     [
-      ["I have forgotten my password", "Wayfare does not send email, so there is no reset link yet. You can create a new account with another address."],
-      ["Can I change my password?", "Not yet. The account service does not offer it."],
+      ["Do I need an account?", "No. Wayfare has no accounts. The demo opens at once and belongs to your browser."],
       ["What does a demo visit keep?", "Your demo trips are seen by you alone and cleared after about a day."],
       ["Does it work outside Monaco?", 'Not yet. See <a href="/cities">Cities</a>.'],
     ],
@@ -146,18 +144,17 @@ const help = doc(
   QUESTIONS.map(([title, qs]) => `<h2>${title}</h2>${qs.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}`).join(""),
 );
 
-const contact = doc("Contact", "Your message lands on the operators' desk inside Wayfare.", island("contact"));
+const contact = doc("Contact", "Your message is stored for the people who run this demonstration.", island("contact"));
 
 const privacy = doc(
   "Privacy",
   "What Wayfare stores, where, and for how long. Last changed on 28 December 2026.",
-  `<h2>If you create an account</h2><p>Your name, email address and a protected form of your password are kept by the account service of Pluggie, the backend this site runs on. Wayfare itself never stores your password.</p>
-<h2>If you ride or drive</h2><p>We store each trip: the pick-up and drop-off, the times, the fare, the test payment, your rating and comment. For drivers we also store the car, the plate and the last position sent while online. The driver of your trip sees your name and the two ends of the trip.</p>
-<h2>If you use the demo</h2><p>A demo visit has no name or email. Its trips are cleared about a day later.</p>
-<h2>Cookies</h2><p>One cookie, and only after you sign in or open the demo. It keeps you signed in, and scripts cannot read it. There is no tracking, no advertising and no analytics.</p>
+  `<h2>If you use the demo</h2><p>A demo visit has no name or email. We store each trip: the pick-up and drop-off, the times, the fare, the test payment, your rating and comment. On the driver side we also store the last position sent while online. All of it is cleared about a day later. The test payments and their bookkeeping entries stay, without any detail about you.</p>
+<h2>If you write to us</h2><p>We keep the name, the email address and the message you type into the contact form until a person deletes them. A message sent during a demo visit is cleared with the visit.</p>
+<h2>Cookies</h2><p>One cookie, and only after you open the demo. It keeps your visit open for 12 hours, and scripts cannot read it. There is no tracking, no advertising and no analytics.</p>
 <h2>Other services your browser talks to</h2><p>The live map loads its tiles from OpenFreeMap, which therefore sees your IP address and the area you look at. Address searches go through our server.</p>
 <h2>Your position</h2><p>We ask for your device's position only if a driver switches it on, and stop when it is switched off.</p>
-<h2>Removing your data</h2><p>Write to us from the <a href="/contact">contact page</a> with the email of your account. A person removes it. Please do not enter anything private: this is a demonstration.</p>`,
+<h2>Removing your data</h2><p>Write to us from the <a href="/contact">contact page</a> with the email address you used there. A person removes it. Please do not enter anything private: this is a demonstration.</p>`,
 );
 
 const terms = doc(
@@ -165,13 +162,12 @@ const terms = doc(
   "Short, because this is a demonstration. Last changed on 28 December 2026.",
   `<h2>What this is</h2><p>Wayfare shows how a ride-hailing service works. It is not a transport company. No ride you request here will take place, and no contract for one comes about.</p>
 <h2>Payments</h2><p>Every payment is a test. No card is asked for and no money moves, neither from riders nor to drivers.</p>
-<h2>Using it fairly</h2><p>Do not enter other people's details, do not try to reach accounts that are not yours, and do not flood the service with requests. We may remove accounts that do.</p>
+<h2>Using it fairly</h2><p>Do not enter other people's details, do not try to reach other visits, and do not flood the service with requests.</p>
 <h2>No promises</h2><p>The service may change, stop or lose data at any time. Do not rely on its routes, times or fares for a real journey.</p>
 <h2>The code</h2><p>The source code is available under the MIT licence. Street data is from OpenStreetMap contributors under the ODbL.</p>`,
 );
 
 const SERVICES: [string, string][] = [
-  ["Auth", "Accounts for riders, drivers and operators. Sessions are kept in one cookie that scripts cannot read."],
   ["Content", "Trips, people, payouts and messages, as typed collections. A trip changes only if nobody changed it first, so two drivers can never both get it."],
   ["Geo", "Address search, street names for a tapped point, and the distance and time each fare is based on."],
   ["Payments", "One test payment for each finished trip."],
@@ -192,19 +188,16 @@ export const PAGES: Page[] = [
   { path: "/safety", title: "Safety", description: "How Wayfare keeps riders and drivers safe, and what it does not do.", body: safety },
   { path: "/cities", title: "Cities", description: "Wayfare drives in Monaco, from Fontvieille to Larvotto.", body: cities },
   { path: "/about", title: "About", description: "A complete ride-hailing service, built to be tried and taken apart.", body: about },
-  { path: "/help", title: "Help", description: "Answers about riding, driving and your account.", body: help },
+  { path: "/help", title: "Help", description: "Answers about riding, driving and the demo.", body: help },
   { path: "/contact", title: "Contact", description: "Write to the operators of Wayfare.", body: contact },
   { path: "/privacy", title: "Privacy", description: "What Wayfare stores, where, and for how long.", body: privacy },
   { path: "/terms", title: "Terms", description: "The terms of this demonstration.", body: terms },
   { path: "/built-on-pluggie", title: "Built on Pluggie", description: "Which Pluggie services run Wayfare, and what each one does.", body: built },
   { path: "/demo", title: "Try the demo", description: "Open Wayfare as a rider, a driver or an operator. No sign-up.", body: island("demo") },
-  { path: "/sign-in", title: "Sign in", description: "Sign in to Wayfare.", unlisted: true, body: island("sign-in") },
-  { path: "/sign-up", title: "Create an account", description: "Create a Wayfare account.", unlisted: true, body: island("sign-up") },
   { path: "/app", title: "Plan a ride", description: "Plan a ride.", unlisted: true, app: true, body: app("app") },
   { path: "/driver", title: "Driver", description: "Your shift.", unlisted: true, app: true, body: app("driver") },
   { path: "/desk", title: "Operator desk", description: "Live trips, drivers and payouts.", unlisted: true, app: true, body: app("desk") },
   { path: "/trips", title: "Your trips", description: "Your trips and receipts.", unlisted: true, body: app("trips") },
-  { path: "/account", title: "Your account", description: "Your account.", unlisted: true, body: app("account") },
   {
     path: "/404",
     title: "Wrong turn",

@@ -55,7 +55,7 @@ export const MessageData = z.object({
 });
 export type MessageData = z.infer<typeof MessageData>;
 
-/** The scope real accounts share. Every demo visit has its own. */
+/** The scope of everything outside a demo visit. Each visit has its own. */
 export const LIVE = "live";
 
 /** Who is acting: decided by the server from the sealed session, never from the request. */

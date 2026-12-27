@@ -12,7 +12,7 @@ import { Button, Empty, Loading, Problem, STATUS_WORDS, Stars, Temp, TripLine, e
 type Tab = "trips" | "drivers" | "payouts" | "messages";
 const moving = (t: Api.TripView): boolean => ["searching", "to_pickup", "waiting", "on_trip"].includes(t.status);
 
-export function DeskApp({ me, streets }: { me: Api.MeView; streets: Streets }): JSX.Element {
+export function DeskApp({ streets }: { streets: Streets }): JSX.Element {
   const [desk, setDesk] = useState<Api.DeskAnswer | null>(null);
   const [tab, setTab] = useState<Tab>("trips");
   const [error, setError] = useState("");
@@ -98,7 +98,7 @@ export function DeskApp({ me, streets }: { me: Api.MeView; streets: Streets }): 
             <h2>Live now</h2>
             {live.length === 0 && (
               <Empty title="Nobody is on the road">
-                <p>{me.demo ? "Switch to Rider, request a ride, then come back here to follow it." : "New requests show up here within seconds."}</p>
+                <p>Switch to Rider, request a ride, then come back here to follow it.</p>
               </Empty>
             )}
             <ul class="cards-list">
@@ -119,7 +119,7 @@ export function DeskApp({ me, streets }: { me: Api.MeView; streets: Streets }): 
           <>
             {desk.drivers.length === 0 && (
               <Empty title="No drivers yet">
-                <p>Applications from the Drive page arrive here.</p>
+                <p>New applications arrive here.</p>
               </Empty>
             )}
             <ul class="cards-list">

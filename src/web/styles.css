@@ -799,17 +799,6 @@ textarea:user-invalid {
 .door.wide {
   max-width: 1120px;
 }
-.demo-box {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--paper);
-  display: grid;
-  gap: 10px;
-}
-.demo-box h2 {
-  font-size: 1.125rem;
-}
 .demo-sides {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -1127,6 +1116,12 @@ body.app .top {
   }
   .demo-bar p span {
     display: none;
+  }
+  .demo-bar {
+    column-gap: 4px;
+  }
+  .demo-bar button {
+    padding-inline: 9px;
   }
 }
 .leg {

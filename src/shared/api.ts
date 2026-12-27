@@ -16,24 +16,16 @@ export const TripInput = z.object({
 });
 export const CardInput = z.object({ card: z.enum(["approved", "declined"]) });
 export const RatingInput = z.object({ stars: z.number().int().min(1).max(5), comment: z.string().trim().max(500) });
-export const SignInInput = z.object({ email: z.email().max(200), password: z.string().min(1).max(200) });
-export const SignUpInput = SignInInput.extend({ name: z.string().trim().min(1).max(80), password: z.string().min(8).max(200) });
 export const DemoRole = z.enum(["rider", "driver", "staff"]);
 export type DemoRole = z.infer<typeof DemoRole>;
 export const DemoInput = z.object({ as: DemoRole });
-export const DriverInput = z.object({
-  name: z.string().trim().min(2).max(80),
-  car: z.string().trim().min(2).max(60),
-  plate: z.string().trim().min(2).max(12),
-  tier: z.enum(TIERS),
-});
 export const OnlineInput = z.object({ at: Point.nullable() });
 export const PositionInput = z.object({ at: Point });
 export const DecisionInput = z.object({ approve: z.boolean() });
 export const MessageInput = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.email().max(200),
-  topic: z.enum(["ride", "driver", "account", "other"]),
+  topic: z.enum(["ride", "driver", "privacy", "other"]),
   body: z.string().trim().min(5).max(2000),
 });
 
@@ -92,11 +84,8 @@ export const DriverView = z.object({
 export type DriverView = z.infer<typeof DriverView>;
 
 export const MeView = z.object({
-  signedIn: z.boolean(),
+  /** Null for a visitor who has not opened the demo. */
   demo: DemoRole.nullable(),
-  name: z.string(),
-  email: z.string(),
-  staff: z.boolean(),
   driver: DriverView.nullable(),
 });
 export type MeView = z.infer<typeof MeView>;
@@ -150,6 +139,5 @@ export type DeskAnswer = z.infer<typeof DeskAnswer>;
 
 export const Places = z.object({ places: z.array(PlaceView) });
 export const Place = z.object({ place: PlaceView });
-export const AccountsView = z.object({ open: z.boolean() });
 export const Done = z.object({ ok: z.literal(true) });
 export const Failure = z.object({ error: z.object({ code: z.string(), message: z.string() }) });

@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { RideError } from "../src/core/errors";
-import type { Accounts, Identity, SignedIn } from "../src/server/accounts";
 import { PluggieError, type Gateway } from "../src/server/gateway";
 import { metresBetween } from "../src/shared/geo";
 import { PLACES } from "../src/shared/places";
@@ -146,48 +144,5 @@ export class FakePluggie implements Gateway {
       return { posted };
     }
     throw new Error(`the fake has no route ${call}`);
-  }
-}
-
-/** Pluggie Auth in memory. Passwords live as long as the test. */
-export class FakeAccounts implements Accounts {
-  private readonly users = new Map<string, Identity & { password: string }>();
-  private readonly access = new Map<string, Identity>();
-  private readonly refreshes = new Map<string, Identity>();
-  constructor(private readonly now: () => number = Date.now) {}
-
-  open(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-
-  private grant({ id, email, name }: Identity): SignedIn {
-    const identity = { id, email, name };
-    const tokens = { accessToken: randomUUID(), refreshToken: randomUUID(), accessUntil: this.now() + 600_000 };
-    this.access.set(tokens.accessToken, identity);
-    this.refreshes.set(tokens.refreshToken, identity);
-    return { identity, tokens };
-  }
-  async signUp(email: string, password: string, name: string): Promise<SignedIn> {
-    if (this.users.has(email)) throw new RideError("email_taken");
-    const user = { id: randomUUID(), email, name, password };
-    this.users.set(email, user);
-    return this.grant(user);
-  }
-  async signIn(email: string, password: string): Promise<SignedIn> {
-    const user = this.users.get(email);
-    if (!user || user.password !== password) throw new RideError("wrong_credentials");
-    return this.grant(user);
-  }
-  async refresh(refreshToken: string): Promise<SignedIn> {
-    const who = this.refreshes.get(refreshToken);
-    if (!who) throw new RideError("not_signed_in");
-    this.refreshes.delete(refreshToken);
-    return this.grant(who);
-  }
-  async signOut(refreshToken: string): Promise<void> {
-    this.refreshes.delete(refreshToken);
-  }
-  async verify(accessToken: string): Promise<Identity | null> {
-    return this.access.get(accessToken) ?? null;
   }
 }

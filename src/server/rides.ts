@@ -47,12 +47,6 @@ export interface TripRequest {
 export interface Quote extends Route {
   fares: Record<Tier, number>;
 }
-export interface DriverApplication {
-  name: string;
-  car: string;
-  plate: string;
-  tier: Tier;
-}
 export interface DriverDay {
   person: Person;
   trip: Trip | null;
@@ -122,7 +116,7 @@ export class Rides {
     return row;
   }
 
-  /** The prepared sample account a demo visit starts from. */
+  /** The prepared sample person a demo visit starts from. */
   async prepareDemo(actor: Actor, as: "rider" | "driver" | "staff"): Promise<void> {
     if (actor.scope === LIVE) throw new RideError("forbidden");
     if (as === "rider") return;
@@ -383,14 +377,6 @@ export class Rides {
   }
 
   // Drivers
-
-  async apply(actor: Actor, form: DriverApplication): Promise<Person> {
-    const person = await this.person(actor);
-    if (person.data.driver_status === "approved" || person.data.driver_status === "pending") throw new RideError("conflict");
-    const change = { ...form, driver_status: "pending" as const, applied_at: this.now() };
-    await this.people.patch(person.id, change);
-    return { id: person.id, data: { ...person.data, ...change } };
-  }
 
   private async driver(actor: Actor): Promise<Person> {
     const person = await this.person(actor);

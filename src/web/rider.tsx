@@ -65,7 +65,7 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
   const [tier, setTier] = useState<Tier>(plan?.tier ?? "go");
   const [card, setCard] = useState<"approved" | "declined">("approved");
   const [trip, setTrip] = useState<Api.TripView | null>(null);
-  const [checked, setChecked] = useState(!me.signedIn);
+  const [checked, setChecked] = useState(!me.demo);
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
   const [door, setDoor] = useState(false);
@@ -88,12 +88,12 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
         setError(sentence(err));
       }
     },
-    !me.signedIn || asking || (checked && !trip) || (trip && over(trip.status)) ? null : trip?.status === "searching" ? 2000 : 3000,
+    !me.demo || asking || (checked && !trip) || (trip && over(trip.status)) ? null : trip?.status === "searching" ? 2000 : 3000,
   );
 
   const request = async (): Promise<void> => {
     if (!from || !to || !quote || asking) return;
-    if (!me.signedIn) return setDoor(true);
+    if (!me.demo) return setDoor(true);
     setAsking(true);
     setError("");
     try {
@@ -214,16 +214,10 @@ export function RiderApp({ me, streets }: { me: Api.MeView; streets: Streets }):
         {checked && error && <Problem text={error} />}
       </section>
       {door && from && to && (
-        <Dialog title="Who is riding?" onClose={() => setDoor(false)}>
-          <p>Your pick-up, drop-off and ride type stay as they are.</p>
-          <div class="stack" onClickCapture={() => keepPlan(from, to, tier)}>
-            <a class="button main" href="/sign-in?next=/app">
-              Sign in
-            </a>
-            <a class="button quiet" href="/sign-up?next=/app">
-              Create an account
-            </a>
-            <DemoButtons roles={["rider"]} first="quiet" />
+        <Dialog title="Open the demo to ride" onClose={() => setDoor(false)}>
+          <p>Rides here are a demonstration: the payment is a test and no real car comes. Your pick-up, drop-off and ride type stay as they are.</p>
+          <div onClickCapture={() => keepPlan(from, to, tier)}>
+            <DemoButtons roles={["rider"]} />
           </div>
         </Dialog>
       )}
