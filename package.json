@@ -11,7 +11,9 @@
     "dev": "tsx scripts/dev.ts",
     "build": "tsx scripts/build.ts",
     "deploy": "npm run build && cf deploy",
-    "setup": "tsx --env-file=.env scripts/setup.ts",
+    "setup": "npm run build:function && tsx --env-file=.env scripts/setup.ts",
+    "build:function": "tsx scripts/build-function.ts",
+    "panel:actions": "tsx scripts/panel-actions.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "oxlint --deny-warnings",
@@ -32,7 +34,8 @@
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.177.0"
+    "wrangler": "^4.177.0",
+    "yaml": "^2.9.1"
   },
   "description": "Wayfare, a ride-hailing product built on Pluggie"
 }

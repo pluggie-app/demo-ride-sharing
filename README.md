@@ -49,6 +49,14 @@ npm run dev
 2. Run `npm run setup`. It creates the collections and the ledger accounts.
 3. Set two Worker secrets, `PLUGGIE_TOKEN` and `JOB_KEY` (any long random string), then run `npm run deploy`.
 
+## The staff panel
+
+The operations panel is not written here. It is a description in `pluggie.yaml` that Pluggie's Panels service turns into pages, with three roles: support agent, operations manager and finance.
+
+- It works on the company's books: sample rides, riders, drivers, disputes and payouts, all marked as sample. `npm run setup` creates and fills them. Visitors' trips stay out of them.
+- What staff may do is in `src/panel/`: refund a ride, resolve a dispute, approve or suspend a driver, reassign or cancel a ride. It runs as one Pluggie Function, `functions/staff-action.ts`. Each action moves money through Payments and Ledger, names the revision it read, and changes nothing when it is repeated.
+- Applying `pluggie.yaml` needs a person's or an agent's token with the `services.manage` permission.
+
 ## Credits
 
 Map tiles by [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), data from [OpenStreetMap](https://www.openstreetmap.org/copyright). The street network in `data/streets.json` is OpenStreetMap data under the ODbL. The typeface is Overpass, under the SIL Open Font License.

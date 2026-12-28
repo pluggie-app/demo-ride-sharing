@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as z from "zod";
 import { COLLECTIONS, LEDGER_ACCOUNTS } from "../src/server/collections";
 import { createGateway, PluggieError } from "../src/server/gateway";
@@ -24,3 +25,6 @@ for (const account of LEDGER_ACCOUNTS) {
 const today = new Date();
 const made = await seed(pluggie, seedTables(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), today.getUTCHours())));
 for (const [collection, rows] of Object.entries(made)) console.log(`${collection}: ${rows} sample rows added`);
+
+const fn = await pluggie.mcp("deploy_function", { name: "staff-action", code: readFileSync("dist-functions/staff-action.js", "utf8"), public: false, timeoutMs: 30_000 }, z.object({ version: z.number() }));
+console.log(`staff-action: version ${fn.version} deployed`);
