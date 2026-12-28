@@ -1,13 +1,15 @@
 import * as z from "zod";
 import { ACTIONS, Refusal, type Order, type Subject } from "./decide";
 import type { BooksMoney } from "./money";
-import { TABLES, fromCents, type Books, type Claim, type Plan, type RowOf, type Said } from "./rows";
+import { TABLES, fromCents, type Books, type Claim, type Plan, type RowOf, type Said, collectionOf } from "./rows";
+
+const SUBJECTS: Record<`ops_${Subject}`, Subject> = { ops_rides: "rides", ops_disputes: "disputes", ops_drivers: "drivers" };
 
 /** What the panel sends when a person presses an action's button. */
 export const ActionEvent = z.object({
   event: z.literal("panel.action"),
   action: z.string(),
-  collection: z.enum(Object.keys(ACTIONS) as [Subject, ...Subject[]]),
+  collection: z.enum(Object.keys(ACTIONS).map((s) => collectionOf(s as Subject))).transform((name) => SUBJECTS[name]),
   record: z.object({ id: z.string().min(1), data: z.record(z.string(), z.unknown()) }),
   input: z.record(z.string(), z.unknown()).nullish().transform((v) => v ?? {}),
   reason: z.string().nullish().transform((v) => v ?? ""),

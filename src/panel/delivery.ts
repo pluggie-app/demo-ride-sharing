@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { PluggieError } from "../server/gateway";
-import { TABLES, type Books, type RowOf, type Table } from "./rows";
+import { TABLES, collectionOf, type Books, type RowOf, type Table } from "./rows";
 
 const Failure = z.object({ error: z.string(), code: z.string().optional() });
 const Id = z.object({ id: z.string() });
@@ -17,7 +17,7 @@ export class DeliveryBooks implements Books {
 
   async get<T extends Table>(table: T, id: string): Promise<RowOf<T> | null> {
     try {
-      const { data } = z.object({ data: z.unknown() }).parse(await this.call("GET", `/${table}/${encodeURIComponent(id)}`));
+      const { data } = z.object({ data: z.unknown() }).parse(await this.call("GET", `/${collectionOf(table)}/${encodeURIComponent(id)}`));
       return this.row(table, data);
     } catch (err) {
       if (err instanceof PluggieError && err.status === 404) return null;
@@ -27,13 +27,13 @@ export class DeliveryBooks implements Books {
 
   async find<T extends Table>(table: T, where: Readonly<Record<string, string>>, limit = 5): Promise<RowOf<T>[]> {
     const clauses = Object.entries(where).map(([field, value]) => ({ field, op: "eq", value }));
-    const { data } = z.object({ data: z.array(z.unknown()) }).parse(await this.call("POST", `/${table}/query`, { where: clauses, limit }));
+    const { data } = z.object({ data: z.array(z.unknown()) }).parse(await this.call("POST", `/${collectionOf(table)}/query`, { where: clauses, limit }));
     return data.map((row) => this.row(table, row));
   }
 
   async create(table: Table, data: Record<string, unknown>): Promise<string | null> {
     try {
-      const answer = z.union([z.object({ data: Id }).transform((a) => a.data), Id]).parse(await this.call("POST", `/${table}`, data));
+      const answer = z.union([z.object({ data: Id }).transform((a) => a.data), Id]).parse(await this.call("POST", `/${collectionOf(table)}`, data));
       return answer.id;
     } catch (err) {
       if (err instanceof PluggieError && err.status < 500 && TAKEN.test(err.message)) return null;
@@ -42,11 +42,11 @@ export class DeliveryBooks implements Books {
   }
 
   async change(table: Table, id: string, data: Record<string, unknown>): Promise<void> {
-    await this.call("PATCH", `/${table}/${encodeURIComponent(id)}`, data);
+    await this.call("PATCH", `/${collectionOf(table)}/${encodeURIComponent(id)}`, data);
   }
 
   async remove(table: Table, id: string): Promise<void> {
-    await this.call("DELETE", `/${table}/${encodeURIComponent(id)}`);
+    await this.call("DELETE", `/${collectionOf(table)}/${encodeURIComponent(id)}`);
   }
 
   private row<T extends Table>(table: T, raw: unknown): RowOf<T> {

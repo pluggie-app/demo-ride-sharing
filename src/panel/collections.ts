@@ -1,3 +1,4 @@
+import { collectionOf } from "./rows";
 import { TIERS, TIER_INFO } from "../shared/fares";
 
 type Colour = "gray" | "blue" | "green" | "amber" | "red" | "violet";
@@ -27,7 +28,7 @@ const json = plain("json");
 /** Whole euros and cents, as people type them. The rules turn them into cents before any sum. */
 const euros = (name: string, label: string, extra: Extra = {}): Field => number(name, label, { prefix: "€", min: 0, ...extra });
 const choice = (name: string, label: string, info: Info, extra: Extra = {}): Field => ({ name, label, type: "enum", options: Object.keys(info), optionInfo: info, ...extra });
-const link = (name: string, label: string, targetCollection: string, labelField: string, extra: Extra = {}): Field => ({ name, label, type: "relation", targetCollection, labelField, ...extra });
+const link = (name: string, label: string, targetCollection: string, labelField: string, extra: Extra = {}): Field => ({ name, label, type: "relation", targetCollection: collectionOf(targetCollection), labelField, ...extra });
 
 const locked = { readOnly: true };
 const secret = { readOnly: true, hidden: true };
@@ -44,7 +45,7 @@ export interface PanelCollection {
   fields: Field[];
 }
 const collection = (name: string, displayName: string, labelField: string, fields: Field[]): PanelCollection => ({
-  name,
+  name: collectionOf(name),
   displayName,
   labelField,
   publicWrite: false,

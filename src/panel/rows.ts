@@ -76,6 +76,8 @@ export const ClaimRow = z.object({
 
 export const TABLES = { rides: RideRow, drivers: DriverRow, disputes: DisputeRow, staff_actions: ClaimRow, dispute_messages: z.object({ message_key: text }) } as const;
 export type Table = keyof typeof TABLES;
+/** The name in Pluggie. The prefix keeps the books apart from the app's `wf_` rows and from anything older. */
+export const collectionOf = <N extends string>(name: N): `ops_${N}` => `ops_${name}`;
 export type RowOf<T extends Table> = z.infer<(typeof TABLES)[T]> & { id: string };
 export type Ride = RowOf<"rides">;
 export type Driver = RowOf<"drivers">;

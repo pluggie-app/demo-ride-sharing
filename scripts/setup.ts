@@ -22,5 +22,5 @@ for (const account of LEDGER_ACCOUNTS) {
   }
 }
 const today = new Date();
-const made = await seed(pluggie, seedTables(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), today.getUTCHours()), 320));
+const made = await seed(pluggie, seedTables(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), today.getUTCHours())));
 for (const [collection, rows] of Object.entries(made)) console.log(`${collection}: ${rows} sample rows added`);

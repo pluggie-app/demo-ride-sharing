@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { sampleFor, rideAt, DRIVER_COUNT, type Sample } from "../server/sample";
 import type { Gateway } from "../server/gateway";
-import { fromCents } from "./rows";
+import { collectionOf, fromCents } from "./rows";
 
 type Data = Record<string, unknown>;
 /** Rows of one collection. `links` name another row by its key, because Pluggie gives out the ids. */
@@ -44,8 +44,11 @@ function chosenRides(world: Sample, anchor: number, count: number): Sample["ride
 const DECISIONS = { refund: "refundAny", adjust_driver: "resolveAny", reject_dispute: "resolve", suspend: "suspend" } as const;
 const decision = (kind: string): string | undefined => (Object.hasOwn(DECISIONS, kind) ? DECISIONS[kind as keyof typeof DECISIONS] : undefined);
 
+/** Small enough that a free environment's 1,000 entries still hold the app's own rows. */
+export const SAMPLE_RIDES = 200;
+
 /** A week of a working company as rows for the staff panel, parents before children. */
-export function seedTables(anchor: number, rideCount: number): SeedTable[] {
+export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[] {
   const world = sampleFor(anchor);
   const drivers = world.people.slice(0, DRIVER_COUNT);
   const riders = world.people.slice(DRIVER_COUNT);
@@ -200,7 +203,8 @@ const Bulk = z.object({ results: z.array(z.object({ ok: z.boolean(), error: z.st
 const PAGE = 500;
 
 /** The sample rows Pluggie already holds in a collection, as key to id. */
-async function held(pluggie: Gateway, { collection, key }: SeedTable): Promise<Map<string, string>> {
+async function held(pluggie: Gateway, { collection: table, key }: SeedTable): Promise<Map<string, string>> {
+  const collection = collectionOf(table);
   const { entries } = await pluggie.mcp("query_entries", { collection, where: [{ field: "source", op: "eq", value: "sample" }], limit: PAGE }, Found);
   if (entries.length === PAGE) throw new Error(`${collection} holds more sample rows than one page`);
   return new Map(entries.map((e) => [String(e.data[key]), e.id]));
@@ -224,7 +228,7 @@ export async function seed(pluggie: Gateway, tables: readonly SeedTable[]): Prom
       return { ...data, ...linked };
     });
     if (entries.length > 0) {
-      const { results } = await pluggie.mcp("bulk_create_entries", { collection: table.collection, entries }, Bulk);
+      const { results } = await pluggie.mcp("bulk_create_entries", { collection: collectionOf(table.collection), entries }, Bulk);
       const failed = results.find((r) => !r.ok);
       if (failed) throw new Error(`${table.collection}: ${failed.error ?? "a row was refused"}`);
     }

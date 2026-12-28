@@ -21,7 +21,7 @@ class Company {
 
   static async open(): Promise<Company> {
     const company = new Company();
-    await seed(company.pluggie, seedTables(ANCHOR, 320));
+    await seed(company.pluggie, seedTables(ANCHOR));
     return company;
   }
 
@@ -55,7 +55,7 @@ class Company {
   }
 
   rows(collection: string): Array<{ id: string; data: Record<string, unknown> }> {
-    return [...(this.pluggie.rows.get(collection) ?? [])].map(([id, data]) => ({ id, data }));
+    return [...(this.pluggie.rows.get(`ops_${collection}`) ?? [])].map(([id, data]) => ({ id, data }));
   }
   one(collection: string, holds: (d: Record<string, unknown>) => boolean): { id: string; data: Record<string, unknown> } {
     const row = this.rows(collection).find((r) => holds(r.data));
@@ -64,8 +64,8 @@ class Company {
   }
 
   event(action: string, collection: string, id: string, input: Record<string, unknown> = {}, revision: string | number = 1) {
-    const data = structuredClone(this.pluggie.rows.get(collection)?.get(id) ?? {});
-    return { event: "panel.action", action, collection, record: { id, identifier: "x", label: "x", data }, input, reason: "Checked", person: { id: "p1", email: "ada@example.com" }, panel: "operations", revision };
+    const data = structuredClone(this.pluggie.rows.get(`ops_${collection}`)?.get(id) ?? {});
+    return { event: "panel.action", action, collection: `ops_${collection}`, record: { id, identifier: "x", label: "x", data }, input, reason: "Checked", person: { id: "p1", email: "ada@example.com" }, panel: "operations", revision };
   }
   async send(event: unknown, headers: Record<string, string> = { "x-pluggie-event": "panel.action", "x-pluggie-delivery-id": "run-1" }): Promise<{ status: number; says: string }> {
     const request = new Request("https://fn.example/staff-action", { method: "POST", headers, body: JSON.stringify(event) });
@@ -87,13 +87,13 @@ const notice = "We are sorry about this ride.";
 
 describe("the books", () => {
   it("fit the free plan and read back through the rules' own schemas", async () => {
-    const tables = seedTables(ANCHOR, 320);
-    expect(seedSize(tables)).toBeLessThan(700);
+    const tables = seedTables(ANCHOR);
+    expect(seedSize(tables)).toBeLessThan(560);
     const names = PANEL_COLLECTIONS.map((c) => c.name);
     for (const c of PANEL_COLLECTIONS)
       for (const f of c.fields) if (f.type === "relation") expect(names.indexOf(f.targetCollection)).toBeLessThan(names.indexOf(c.name));
     for (const { collection, rows } of tables) {
-      const fields = PANEL_COLLECTIONS.find((c) => c.name === collection)?.fields ?? [];
+      const fields = PANEL_COLLECTIONS.find((c) => c.name === `ops_${collection}`)?.fields ?? [];
       for (const { data, links = {} } of rows)
         for (const [name, value] of [...Object.entries(data), ...Object.entries(links)]) {
           const field = fields.find((f) => f.name === name);
@@ -109,7 +109,7 @@ describe("the books", () => {
   it("are seeded once, however often the seed runs", async () => {
     const company = await Company.open();
     const before = company.rows("rides").length;
-    const again = await seed(company.pluggie, seedTables(ANCHOR, 320));
+    const again = await seed(company.pluggie, seedTables(ANCHOR));
     expect(Object.values(again)).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(company.rows("rides")).toHaveLength(before);
   });
@@ -161,7 +161,7 @@ describe("the panel's actions", () => {
     expect(company.refunded()).toBe(100);
   });
 
-  it.each(["POST _svc/ledger/postings", "PATCH rides", "PATCH staff_actions"])("finish a run that stopped at %s, without paying twice", async (step) => {
+  it.each(["POST _svc/ledger/postings", "PATCH ops_rides", "PATCH ops_staff_actions"])("finish a run that stopped at %s, without paying twice", async (step) => {
     const company = await Company.open();
     const { id, data } = company.one("rides", freshRide);
     const event = company.event("refundAny", "rides", id, { amount: 2, notice });
@@ -184,7 +184,7 @@ describe("the panel's actions", () => {
   it("finish somebody else's half-way decision before taking a new one", async () => {
     const company = await Company.open();
     const { id } = company.one("rides", freshRide);
-    company.broken = (call) => call.startsWith("PATCH rides");
+    company.broken = (call) => call.startsWith("PATCH ops_rides");
     expect((await company.press("refundAny", "rides", id, { amount: 2, notice })).status).toBe(500);
     company.broken = () => false;
     company.now += 60_000;
@@ -214,7 +214,7 @@ describe("the panel's actions", () => {
     expect((await company.press("resolveAny", "disputes", first.id, { outcome: "Refund the rider", amount: 2.5, answer: "Money back." })).status).toBe(200);
     expect((await company.press("resolveAny", "disputes", second.id, { outcome: "Pay the driver", amount: 4, answer: "Added." })).status).toBe(200);
     expect((await company.press("resolveAny", "disputes", third.id, { outcome: "No change", answer: "The price was right." })).status).toBe(200);
-    const now = (id: string) => company.pluggie.rows.get("disputes")?.get(id);
+    const now = (id: string) => company.pluggie.rows.get("ops_disputes")?.get(id);
     expect(now(first.id)).toMatchObject({ status: "resolved", outcome: "refunded", refund: 2.5 });
     expect(now(second.id)).toMatchObject({ outcome: "driver_paid", driver_extra: 4 });
     expect(now(third.id)).toMatchObject({ outcome: "no_change", answer: "The price was right." });
@@ -228,7 +228,7 @@ describe("the panel's actions", () => {
     const pending = company.one("drivers", (d) => d["status"] === "pending");
     expect((await company.press("approve", "drivers", pending.id)).says).toContain("insurance");
     const papers = { licence_checked: true, insurance_checked: true, registration_checked: true };
-    company.pluggie.rows.get("drivers")?.set(pending.id, { ...pending.data, ...papers });
+    company.pluggie.rows.get("ops_drivers")?.set(pending.id, { ...pending.data, ...papers });
     expect((await company.press("approve", "drivers", pending.id, {}, 2)).status).toBe(200);
     expect((await company.press("suspend", "drivers", pending.id, { notice: "Papers ended." }, 3)).status).toBe(200);
     expect((await company.press("restore", "drivers", pending.id, {}, 4)).status).toBe(200);
@@ -242,7 +242,7 @@ describe("the panel's actions", () => {
     const other = company.one("drivers", (d) => d["status"] === "approved" && d["tier"] === "xl" && company.rows("rides").every((r) => r.id !== ride.id || r.data["driver"] !== d["id"]));
     expect((await company.press("reassign", "rides", ride.id, { driver: "nobody" })).says).toContain("No approved driver");
     expect((await company.press("reassign", "rides", ride.id, { driver: String(other.data["plate"]).toLowerCase() }, 2)).status).toBe(200);
-    expect(company.pluggie.rows.get("rides")?.get(ride.id)).toMatchObject({ driver: other.id, status: "to_pickup" });
+    expect(company.pluggie.rows.get("ops_rides")?.get(ride.id)).toMatchObject({ driver: other.id, status: "to_pickup" });
     expect((await company.press("cancelRide", "rides", ride.id, { notice: "The road is closed." }, 3)).status).toBe(200);
     expect((await company.press("cancelRide", "rides", ride.id, { notice: "Again" }, 4)).says).toContain("already over");
     const done = company.one("rides", (d) => d["status"] === "completed");
