@@ -30,7 +30,7 @@ worker/       a thin Cloudflare Worker: /api/*, static files, an hourly clean-up
 - **The browser never sees a Pluggie token.** The Worker holds it as a secret, and every input is parsed with a schema.
 - **The server decides who may do what.** The side a visitor is on is in a sealed, HttpOnly cookie, and each call checks it against the visitor's own entry in Pluggie.
 - **A trip can be changed by one person at a time.** Each write names the revision it read, so two drivers cannot accept the same trip.
-- **Demo visits are sealed off.** Each has its own scope, never meets another visit, and is deleted after a day.
+- **Demo visits are sealed off.** Each has its own scope, never meets another visit, and is deleted when the visitor leaves, or four hours after the visit began.
 
 ## Run it
 
@@ -55,6 +55,7 @@ The operations panel is not written here. It is a description in `pluggie.yaml` 
 
 - It works on the company's books: sample rides, riders, drivers, disputes and payouts, all marked as sample. `npm run setup` creates and fills them. Visitors' trips stay out of them.
 - What staff may do is in `src/panel/`: refund a ride, resolve a dispute, approve or suspend a driver, reassign or cancel a ride. It runs as one Pluggie Function, `functions/staff-action.ts`. Each action moves money through Payments and Ledger, names the revision it read, and changes nothing when it is repeated.
+- Two report pages, rides and disputes, and money, wait in `pluggie.yaml` as marked lines, like the buttons. The top of the file says when and how to open them.
 - Applying `pluggie.yaml` needs a person's or an agent's token with the `services.manage` permission.
 
 ## Credits

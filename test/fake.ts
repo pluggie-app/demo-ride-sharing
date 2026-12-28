@@ -15,6 +15,7 @@ const UNIQUE = new Set(["request_key", "person_key", "payout_key", "dispute_key"
 const OPS: Record<string, (have: unknown, want: unknown) => boolean> = {
   eq: (a, b) => a === b,
   ne: (a, b) => a !== undefined && a !== b,
+  startsWith: (a, b) => typeof a === "string" && a.startsWith(String(b)),
   in: (a, b) => (b as unknown[]).includes(a),
   gt: (a, b) => Number(a) > Number(b),
   gte: (a, b) => Number(a) >= Number(b),
@@ -24,7 +25,8 @@ const OPS: Record<string, (have: unknown, want: unknown) => boolean> = {
 
 const Point = z.object({ lat: z.number(), lng: z.number() });
 const Args = z.object({
-  collection: z.string(),
+  collection: z.string().default(""),
+  ops: z.array(z.object({ op: z.literal("delete"), collection: z.string(), id: z.string() })).max(25).default([]),
   id: z.string().default(""),
   data: z.record(z.string(), z.unknown()).default({}),
   entries: z.array(z.record(z.string(), z.unknown())).default([]),
@@ -69,8 +71,6 @@ export class FakePluggie implements Gateway {
         if (by) found.sort((x, y) => (Number(x.data[by.field]) - Number(y.data[by.field])) * (by.dir === "asc" ? 1 : -1));
         return { entries: found.slice(0, a.limit) };
       }
-      case "count_entries":
-        return { count: rows.size };
       case "get_entry":
         return { id: a.id, data: need() };
       case "create_entry": {
@@ -101,6 +101,10 @@ export class FakePluggie implements Gateway {
       case "delete_entry":
         rows.delete(a.id);
         return { deleted: a.id };
+      case "transact":
+        for (const { collection, id } of a.ops) if (!this.rows.get(collection)?.has(id)) throw new PluggieError(tool, 422, "E_NOT_FOUND", "no such entry; no ops applied");
+        for (const { collection, id } of a.ops) this.rows.get(collection)?.delete(id);
+        return { applied: true };
       default:
         throw new Error(`the fake has no tool ${tool}`);
     }

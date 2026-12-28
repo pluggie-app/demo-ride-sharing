@@ -1,18 +1,14 @@
 import * as z from "zod";
+import { VISIT_MS, startOf } from "../core/visit";
 
 /** What the sealed cookie carries. The browser can neither read nor change it. */
 export const SessionData = z.object({
-  scope: z.string(),
-  // Cookies sealed before the staff panel say "staff"; that desk was the manager's.
-  as: z.preprocess((v) => (v === "staff" ? "ops" : v), z.enum(["rider", "driver", "support", "ops", "finance"])),
-  /** When the visit began. It stays the same when the visitor changes sides. */
-  since: z.number().optional(),
-  until: z.number(),
+  scope: z.string().refine((s) => startOf(s) !== null),
+  as: z.enum(["rider", "driver", "support", "ops", "finance"]),
 });
 export type SessionData = z.infer<typeof SessionData>;
 
 const COOKIE = "wayfare_session";
-export const DEMO_SECONDS = 12 * 60 * 60;
 
 const bytes = new TextEncoder();
 const toText = (b: Uint8Array): string => btoa(String.fromCharCode(...b)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -45,7 +41,7 @@ export class Sessions {
     const sealed = new Uint8Array(
       await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await this.sealingKey(), bytes.encode(JSON.stringify(data))),
     );
-    return `${COOKIE}=${toText(iv)}.${toText(sealed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DEMO_SECONDS}`;
+    return `${COOKIE}=${toText(iv)}.${toText(sealed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${VISIT_MS / 1000}`;
   }
 
   readonly cleared = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;

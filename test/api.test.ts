@@ -49,9 +49,19 @@ describe("a demo visit", () => {
     expect((await send("POST", "/demo/leave", {}, cookie)).headers.get("set-cookie")).toMatch(/Max-Age=0/);
   });
 
-  it("ends after twelve hours, in words", async () => {
-    const cookie = cookieOf(await send("POST", "/demo", { as: "rider" }));
-    clock += 13 * 60 * 60_000;
+  it("sends the holder of an older kind of cookie to a new visit", async () => {
+    const old = { scope: `demo-${crypto.randomUUID()}`, as: "rider", until: clock + 60_000 } as const;
+    const cookie = cookieOf(new Response(null, { headers: { "set-cookie": await new Sessions("k".repeat(40)).cookie(old) } }));
+    expect(MeView.parse(await (await send("GET", "/me", undefined, cookie)).json())).toMatchObject({ demo: null });
+    expect((await send("GET", "/trip", undefined, cookie)).status).toBe(401);
+    expect((await send("POST", "/demo", { as: "rider" }, cookie)).status).toBe(200);
+  });
+
+  it("ends after four hours, however often the visitor changes sides, in words", async () => {
+    const first = cookieOf(await send("POST", "/demo", { as: "driver" }));
+    clock += 3 * 60 * 60_000;
+    const cookie = cookieOf(await send("POST", "/demo", { as: "rider" }, first));
+    clock += 60 * 60_000;
     const res = await send("GET", "/trip", undefined, cookie);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: { code: "no_visit", message: "Your demo visit has ended. Start a new one to go on." } });

@@ -8,6 +8,7 @@ import { TripData } from "../src/core/trip";
 import { PersonData } from "../src/core/people";
 import { fareFor, shares } from "../src/shared/fares";
 import { PLACES } from "../src/shared/places";
+import { VISIT_MS, newScope } from "../src/core/visit";
 import { Support } from "../src/server/support";
 import { FakePluggie } from "./fake";
 
@@ -208,12 +209,38 @@ describe("demo visits", () => {
     expect(second && second.id !== first.id).toBe(true);
   });
 
-  it("are swept after a day and leave live rows alone", async () => {
+  const scopesLeft = (): string[] => [...(pluggie.rows.get("wf_trips")?.values() ?? [])].map((d) => String(d["scope"])).sort();
+  const visit = async (): Promise<string> => {
+    const scope = newScope(clock);
+    await rides.request(actor(`${scope}:rider`, scope), order());
+    return scope;
+  };
+
+  it("are swept four hours after they began, whatever dates their rows carry", async () => {
     await rides.request(rider, order());
-    await rides.request(actor("demo-1:rider", "demo-1"), order());
-    clock += 25 * 60 * 60_000;
-    expect(await Support.over(pluggie, rides, () => clock).sweepDemo()).toEqual({ removed: 2, left: 2 });
-    expect(pluggie.rows.get("wf_trips")?.size).toBe(1);
+    const over = await visit();
+    clock += VISIT_MS / 2;
+    const open = await visit();
+    // A sample ride that staff changed keeps its own date, which is days before the visit.
+    for (const data of pluggie.rows.get("wf_trips")?.values() ?? []) if (data["scope"] === open) data["requested_at"] = clock - 5 * 24 * 60 * 60_000;
+    clock += VISIT_MS / 2;
+    expect((await Support.over(pluggie, rides, () => clock).sweepDemo()).removed).toBeGreaterThan(0);
+    expect(scopesLeft()).toEqual([open, "live"].sort());
+    expect(scopesLeft()).not.toContain(over);
+  });
+
+  it("are swept however many rows they left", async () => {
+    for (let n = 0; n < 30; n++) await visit();
+    clock += VISIT_MS;
+    expect(await Support.over(pluggie, rides, () => clock).sweepDemo()).toMatchObject({ left: 0 });
+    expect(scopesLeft()).toEqual([]);
+  });
+
+  it("take only their own rows when they leave", async () => {
+    await rides.request(rider, order());
+    const [mine, other] = [await visit(), await visit()];
+    await Support.over(pluggie, rides, () => clock).endVisit(mine);
+    expect(scopesLeft()).toEqual([other, "live"].sort());
   });
 });
 
