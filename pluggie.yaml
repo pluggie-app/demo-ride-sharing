@@ -1,0 +1,254 @@
+# The staff panel "Wayfare Operations", made with Pluggie's Panels service. No staff screen is written for it.
+#
+#   pluggie config plan -f pluggie.yaml
+#   pluggie config apply -f pluggie.yaml
+#
+# Keep only `panels` in this file. In a section the file does hold, whatever it leaves out is deleted, so a
+# `content` section here would remove the collections that `npm run setup` makes.
+#
+# Lines that start with `#+` need Pluggie's panel editing and actions, and are refused before those are live:
+# until then an edit permission would also reach the fields marked read-only, such as a fare.
+# Turn them on with:  npm run panel:actions
+version: 1
+
+panels:
+  panelRoles:
+    support-agent:
+      name: Support agent
+      description: Answers riders and drivers. Refunds up to €5 for a ride and settles small disputes.
+      keys:
+        - core.content.ops_rides.view
+        - core.content.ops_disputes.view
+        - core.content.ops_dispute_messages.view
+        - core.content.ops_riders.view
+        - core.content.ops_drivers.view
+        #+ - core.content.ops_rides.edit
+        #+ - core.content.ops_rides.refund
+        #+ - core.content.ops_rides.reassign
+        #+ - core.content.ops_rides.cancelRide
+        #+ - core.content.ops_disputes.edit
+        #+ - core.content.ops_disputes.resolve
+        #+ - core.content.ops_dispute_messages.create
+
+    operations-manager:
+      name: Operations manager
+      description: Runs the day. Approves and suspends drivers, and decides refunds and disputes of any size.
+      keys:
+        - core.content.ops_rides.view
+        - core.content.ops_disputes.view
+        - core.content.ops_dispute_messages.view
+        - core.content.ops_riders.view
+        - core.content.ops_drivers.view
+        - core.content.ops_payouts.view
+        - core.content.ops_staff_actions.view
+        - core.audit.view
+        #+ - core.content.ops_rides.edit
+        #+ - core.content.ops_rides.export
+        #+ - core.content.ops_rides.refundAny
+        #+ - core.content.ops_rides.reassign
+        #+ - core.content.ops_rides.cancelRide
+        #+ - core.content.ops_disputes.edit
+        #+ - core.content.ops_disputes.export
+        #+ - core.content.ops_disputes.resolveAny
+        #+ - core.content.ops_dispute_messages.create
+        #+ - core.content.ops_riders.edit
+        #+ - core.content.ops_drivers.create
+        #+ - core.content.ops_drivers.edit
+        #+ - core.content.ops_drivers.approve
+        #+ - core.content.ops_drivers.decline
+        #+ - core.content.ops_drivers.suspend
+        #+ - core.content.ops_drivers.restore
+
+    finance:
+      name: Finance
+      description: Follows the money. Reads rides, disputes and payouts, exports them, and refunds any ride.
+      keys:
+        - core.content.ops_rides.view
+        - core.content.ops_disputes.view
+        - core.content.ops_payouts.view
+        - core.content.ops_staff_actions.view
+        - core.audit.view
+        #+ - core.content.ops_rides.export
+        #+ - core.content.ops_rides.refundAny
+        #+ - core.content.ops_payouts.export
+        #+ - core.content.ops_staff_actions.export
+
+  panels:
+    operations:
+      name: Wayfare Operations
+      audience: staff
+      status: live
+      access: { roles: [support-agent, operations-manager, finance] }
+      brand: { name: Wayfare Operations, accent: "#00573f", theme: system }
+      landing: { page: core.content.ops_disputes }
+      sidebar:
+        - label: Rides
+          icon: route
+          children:
+            - page: core.content.ops_rides
+              label: All rides
+              icon: car
+              resource:
+                labels: { singular: Ride, plural: Rides }
+                columns: [reference, status, rider, driver, from, to, fare, payment, refunded, requested_at]
+                filters: [status, payment, tier, driver, rider, requested_at]
+                sort: { field: requested_at, dir: desc }
+                off: [create, delete]
+                form:
+                  sections:
+                    - { title: Ride, fields: [reference, status, rider, driver, from, to, tier, distance_km, minutes] }
+                    - { title: Money, fields: [fare, payment, refunded, driver_extra] }
+                    - { title: Service, fields: [notice, stars, comment, staff_note] }
+                    - { title: Times, fields: [requested_at, started_at, ended_at, source] }
+                #+ actions:
+                #+   - name: refund
+                #+     label: Refund up to €5
+                #+     when: [{ field: payment, op: in, value: [paid, part_refunded] }]
+                #+     input:
+                #+       - { name: amount, label: "Amount in €", type: number, required: true, min: 0.01, max: 5 }
+                #+       - { name: notice, label: Message to the rider, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+                #+   - name: refundAny
+                #+     label: Refund
+                #+     when: [{ field: payment, op: in, value: [paid, part_refunded] }]
+                #+     input:
+                #+       - { name: amount, label: "Amount in €", type: number, min: 0.01, help: Leave empty to refund all that is left. }
+                #+       - { name: notice, label: Message to the rider, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+                #+   - name: reassign
+                #+     label: Give to another driver
+                #+     when: [{ field: status, op: in, value: [searching, to_pickup, waiting] }]
+                #+     input:
+                #+       - { name: driver, label: Driver, type: text, required: true, maxLength: 80, help: The new driver's name or plate. }
+                #+     run: { kind: function, function: staff-action }
+                #+   - name: cancelRide
+                #+     label: Cancel the ride
+                #+     when: [{ field: status, op: in, value: [searching, to_pickup, waiting, on_trip] }]
+                #+     input:
+                #+       - { name: notice, label: Message to the rider, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+        - label: Disputes
+          icon: message-square-warning
+          children:
+            - page: core.content.ops_disputes
+              label: All disputes
+              icon: inbox
+              resource:
+                labels: { singular: Dispute, plural: Disputes }
+                columns: [reference, status, priority, reason, owner, due_at, rider, driver, ride, outcome]
+                filters: [status, priority, owner, reason, opened_by, outcome, due_at]
+                sort: { field: opened_at, dir: desc }
+                off: [create, delete]
+                form:
+                  sections:
+                    - { title: Dispute, fields: [reference, status, opened_by, reason, summary] }
+                    - { title: Handling, fields: [priority, owner, due_at] }
+                    - { title: About, fields: [ride, rider, driver] }
+                    - { title: Outcome, fields: [outcome, refund, driver_extra, answer, opened_at, closed_at, source] }
+                #+ actions:
+                #+   - name: resolve
+                #+     label: Resolve, up to €5
+                #+     when: [{ field: status, op: ne, value: resolved }]
+                #+     input:
+                #+       - { name: outcome, label: Outcome, type: enum, required: true, options: [Refund the rider, Pay the driver, No change] }
+                #+       - { name: amount, label: "Amount in €", type: number, min: 0.01, max: 5, help: Leave empty when nothing changes. }
+                #+       - { name: answer, label: Answer to the person, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+                #+   - name: resolveAny
+                #+     label: Resolve
+                #+     when: [{ field: status, op: ne, value: resolved }]
+                #+     input:
+                #+       - { name: outcome, label: Outcome, type: enum, required: true, options: [Refund the rider, Pay the driver, No change] }
+                #+       - { name: amount, label: "Amount in €", type: number, min: 0.01, help: Leave empty when nothing changes. }
+                #+       - { name: answer, label: Answer to the person, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+            - page: core.content.ops_dispute_messages
+              label: Messages
+              icon: messages-square
+              resource:
+                labels: { singular: Message, plural: Messages }
+                columns: [dispute, sent_by, author, body, sent_at]
+                filters: [dispute, sent_by, sent_at]
+                sort: { field: sent_at, dir: desc }
+                off: [edit, delete, export]
+        - label: People
+          icon: users
+          children:
+            - page: core.content.ops_riders
+              label: Riders
+              icon: user
+              resource:
+                labels: { singular: Rider, plural: Riders }
+                columns: [name, status, rides, credit, joined_at]
+                filters: [status, joined_at]
+                sort: { field: joined_at, dir: desc }
+                off: [create, delete]
+            - page: core.content.ops_drivers
+              label: Drivers
+              icon: id-card
+              resource:
+                labels: { singular: Driver, plural: Drivers }
+                columns: [name, status, car, plate, tier, rating, rides, applied_at]
+                filters: [status, tier, licence_checked, insurance_checked, registration_checked]
+                sort: { field: applied_at, dir: desc }
+                off: [delete]
+                form:
+                  sections:
+                    - { title: Driver, fields: [name, status, notice, rating, rides, applied_at] }
+                    - { title: Car, fields: [car, plate, tier] }
+                    - { title: Papers, fields: [licence_checked, insurance_checked, registration_checked] }
+                #+ actions:
+                #+   - name: approve
+                #+     label: Approve
+                #+     on: [record, rows]
+                #+     when: [{ field: status, op: eq, value: pending }]
+                #+     run: { kind: function, function: staff-action }
+                #+     confirm: Let this driver take rides?
+                #+   - name: decline
+                #+     label: Decline
+                #+     when: [{ field: status, op: eq, value: pending }]
+                #+     input:
+                #+       - { name: notice, label: Message to the driver, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+                #+   - name: suspend
+                #+     label: Suspend
+                #+     when: [{ field: status, op: eq, value: approved }]
+                #+     input:
+                #+       - { name: notice, label: Message to the driver, type: text, required: true, maxLength: 300 }
+                #+     run: { kind: function, function: staff-action }
+                #+     destructive: true
+                #+   - name: restore
+                #+     label: Lift the suspension
+                #+     when: [{ field: status, op: eq, value: suspended }]
+                #+     run: { kind: function, function: staff-action }
+                #+     confirm: Let this driver take rides again?
+        - label: Money
+          icon: wallet
+          children:
+            - page: core.content.ops_payouts
+              label: Payouts
+              icon: banknote
+              resource:
+                labels: { singular: Payout, plural: Payouts }
+                columns: [reference, driver, amount, status, requested_at, paid_at]
+                filters: [status, driver, requested_at]
+                sort: { field: requested_at, dir: desc }
+                off: [create, edit, delete]
+            - page: core.content.ops_staff_actions
+              label: Refunds and decisions
+              icon: receipt
+              resource:
+                labels: { singular: Decision, plural: Decisions }
+                columns: [about, action, state, amount, person, reason, at]
+                filters: [state, action, person, at]
+                sort: { field: at, dir: desc }
+                off: [create, edit, delete]
+        - page: core.audit
+          label: Audit log
+          icon: scroll-text

@@ -11,7 +11,7 @@ interface Clause {
   value: unknown;
 }
 
-const UNIQUE = new Set(["request_key", "person_key", "payout_key", "dispute_key", "action_key"]);
+const UNIQUE = new Set(["request_key", "person_key", "payout_key", "dispute_key", "action_key", "reference", "message_key", "run_key", "lock"]);
 const OPS: Record<string, (have: unknown, want: unknown) => boolean> = {
   eq: (a, b) => a === b,
   ne: (a, b) => a !== undefined && a !== b,
@@ -27,6 +27,7 @@ const Args = z.object({
   collection: z.string(),
   id: z.string().default(""),
   data: z.record(z.string(), z.unknown()).default({}),
+  entries: z.array(z.record(z.string(), z.unknown())).default([]),
   where: z.array(z.custom<Clause>()).default([]),
   if: z.array(z.custom<Clause>()).default([]),
   orderBy: z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional(),
@@ -80,6 +81,16 @@ export class FakePluggie implements Gateway {
         rows.set(id, { ...a.data });
         return { id };
       }
+      case "bulk_create_entries":
+        return {
+          results: a.entries.map((data) => {
+            try {
+              return { ok: true, id: z.object({ id: z.string() }).parse(this.tool("create_entry", { ...a, data })).id };
+            } catch (err) {
+              return { ok: false, error: String(err) };
+            }
+          }),
+        };
       case "update_entry":
         rows.set(a.id, { ...need(), ...a.data });
         return { id: a.id };
