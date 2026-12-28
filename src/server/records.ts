@@ -1,10 +1,14 @@
+import * as z from "zod";
 import { RideError } from "../core/errors";
-import { LIVE, MessageData, PayoutData, PersonData, type StaffActor } from "../core/people";
+import { MessageData, PayoutData, PersonData, type StaffActor } from "../core/people";
 import { ActionData, DisputeData } from "../core/support";
 import { TripData, advance } from "../core/trip";
 import type { Gateway } from "./gateway";
 import { isSampleId, rideAt, sampleFor, type Sample } from "./sample";
 import { Collection, type Row, type Where } from "./store";
+
+/** The most changes Pluggie makes in one call. */
+const BATCH = 25;
 
 export const eq = (field: string, value: string | number | boolean): Where => ({ field, op: "eq", value });
 
@@ -35,7 +39,7 @@ export class Records {
   readonly disputes: Collection<typeof DisputeData>;
   readonly actions: Collection<typeof ActionData>;
 
-  constructor(gateway: Gateway) {
+  constructor(private readonly gateway: Gateway) {
     this.rides = new Collection(gateway, "wf_trips", TripData);
     this.people = new Collection(gateway, "wf_people", PersonData);
     this.payouts = new Collection(gateway, "wf_payouts", PayoutData);
@@ -44,19 +48,13 @@ export class Records {
     this.actions = new Collection(gateway, "wf_actions", ActionData);
   }
 
-  /** Removes what demo visits left behind. A run stops at forty rows, as a free Worker may only make so many calls. */
-  async sweep(before: number): Promise<{ removed: number; left: number }> {
-    const old = await Promise.all(
-      ([["rides", "requested_at"], ["people", "created_at"], ["payouts", "requested_at"], ["messages", "sent_at"], ["disputes", "opened_at"], ["actions", "at"]] as const).map(async ([kind, stamp]) => {
-        const store: Collection<never> = this[kind] as unknown as Collection<never>;
-        const rows = await store.find({ where: [{ field: "scope", op: "ne", value: LIVE }, { field: stamp, op: "lt", value: before }], limit: 40 });
-        return rows.map((r) => () => store.remove(r.id));
-      }),
-    );
-    const removals = old.flat().slice(0, 40);
-    await Promise.all(removals.map((remove) => remove()));
-    const counts = await Promise.all([this.rides, this.people, this.payouts, this.messages, this.disputes, this.actions].map((c) => c.count()));
-    return { removed: removals.length, left: counts.reduce((sum, n) => sum + n, 0) };
+  /** Removes the rows of the visits `ended` names, of those whose scope begins with `prefix`. The live site's rows have no visit's scope. */
+  async removeVisits(ended: (scope: string) => boolean, prefix = "demo-"): Promise<{ removed: number; left: number }> {
+    const stores = [this.rides, this.people, this.payouts, this.messages, this.disputes, this.actions];
+    const held = (await Promise.all(stores.map(async (store) => (await store.scopes(prefix)).map((row) => ({ ...row, collection: store.name }))))).flat();
+    const gone = held.filter((row) => ended(row.scope)).map(({ collection, id }) => ({ op: "delete", collection, id }));
+    for (let n = 0; n < gone.length; n += BATCH) await this.gateway.mcp("transact", { ops: gone.slice(n, n + BATCH) }, z.unknown());
+    return { removed: gone.length, left: held.length - gone.length };
   }
 
   private store<K extends Shared>(kind: K): Collection<never> {

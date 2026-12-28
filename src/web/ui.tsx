@@ -246,7 +246,7 @@ export function DemoBar({ me }: { me: Api.MeView }): JSX.Element | null {
           <b>
             Demo<span> visit.</span>
           </b>{" "}
-          <span>Only you see it. It is cleared after a day.</span>
+          <span>Only you see it. It is cleared when you leave, or after four hours.</span>
         </p>
       )}
       <div role="group" aria-label="View the demo as">

@@ -9,6 +9,11 @@
 # Lines that start with `#+` need Pluggie's panel editing and actions, and are refused before those are live:
 # until then an edit permission would also reach the fields marked read-only, such as a fare.
 # Turn them on with:  npm run panel:actions
+#
+# Lines that start with `#%` are the two report pages, and need Pluggie's boards. Lines that start with `#@` let
+# the roles open them, and are refused until the boards are there. So, in this order:
+#   npm run panel:boards       then plan and apply
+#   npm run panel:board-keys   then plan and apply again
 version: 1
 
 panels:
@@ -29,6 +34,7 @@ panels:
         #+ - core.content.ops_disputes.edit
         #+ - core.content.ops_disputes.resolve
         #+ - core.content.ops_dispute_messages.create
+        #@ - core.boards.service.view
 
     operations-manager:
       name: Operations manager
@@ -58,6 +64,8 @@ panels:
         #+ - core.content.ops_drivers.decline
         #+ - core.content.ops_drivers.suspend
         #+ - core.content.ops_drivers.restore
+        #@ - core.boards.service.view
+        #@ - core.boards.money.view
 
     finance:
       name: Finance
@@ -72,6 +80,9 @@ panels:
         #+ - core.content.ops_rides.refundAny
         #+ - core.content.ops_payouts.export
         #+ - core.content.ops_staff_actions.export
+        #% - core.content.ops_drivers.view
+        #@ - core.boards.service.view
+        #@ - core.boards.money.view
 
   panels:
     operations:
@@ -249,6 +260,37 @@ panels:
                 filters: [state, action, person, at]
                 sort: { field: at, dir: desc }
                 off: [create, edit, delete]
+        #% - label: Reports
+        #%   icon: chart-column
+        #%   children:
+        #%     - page: core.boards.service
+        #%       label: Rides and disputes
+        #%       icon: chart-line
+        #%       board:
+        #%         title: Rides and disputes
+        #%         range: 7d
+        #%         cards:
+        #%           - { id: ridesPerDay, kind: trend, title: Rides per day, collection: ops_rides, dateField: requested_at }
+        #%           - { id: rides, kind: number, title: Rides, collection: ops_rides, dateField: requested_at }
+        #%           - { id: open, kind: number, title: Open disputes, collection: ops_disputes, where: [{ field: status, op: ne, value: resolved }] }
+        #%           - { id: late, kind: number, title: Open and past the due time, collection: ops_disputes, where: [{ field: status, op: ne, value: resolved }, { field: due_at, op: lt, value: { hoursAgo: 0 } }] }
+        #%           - { id: openHalfDay, kind: number, title: "Open for under 12 hours", collection: ops_disputes, where: [{ field: status, op: ne, value: resolved }, { field: opened_at, op: gt, value: { hoursAgo: 12 } }] }
+        #%           - { id: openDay, kind: number, title: "Open for 12 to 24 hours", collection: ops_disputes, where: [{ field: status, op: ne, value: resolved }, { field: opened_at, op: lte, value: { hoursAgo: 12 } }, { field: opened_at, op: gt, value: { hoursAgo: 24 } }] }
+        #%           - { id: openLonger, kind: number, title: "Open for over 24 hours", collection: ops_disputes, where: [{ field: status, op: ne, value: resolved }, { field: opened_at, op: lte, value: { hoursAgo: 24 } }] }
+        #%           - { id: openByReason, kind: breakdown, title: Open disputes by reason, collection: ops_disputes, groupBy: reason, where: [{ field: status, op: ne, value: resolved }] }
+        #%     - page: core.boards.money
+        #%       label: Money
+        #%       icon: chart-column
+        #%       board:
+        #%         title: Money
+        #%         range: 7d
+        #%         cards:
+        #%           - { id: revenue, kind: number, title: "Revenue before refunds, €", collection: ops_rides, fn: sum, field: fare, dateField: requested_at, where: [{ field: payment, op: in, value: [paid, part_refunded, refunded] }] }
+        #%           - { id: refunds, kind: number, title: "Refunds, €", collection: ops_rides, fn: sum, field: refunded, dateField: requested_at }
+        #%           - { id: revenuePerDay, kind: trend, title: "Revenue per day, €", collection: ops_rides, fn: sum, field: fare, dateField: requested_at, where: [{ field: payment, op: in, value: [paid, part_refunded, refunded] }] }
+        #%           - { id: refundsPerDay, kind: trend, title: "Refunds by day of the ride, €", collection: ops_rides, fn: sum, field: refunded, dateField: requested_at }
+        #%           - { id: payoutsByDriver, kind: breakdown, title: "Paid out by driver, €", collection: ops_payouts, fn: sum, field: amount, groupBy: driver, limit: 12, dateField: paid_at, where: [{ field: status, op: eq, value: paid }] }
+        #%           - { id: payoutsWaiting, kind: number, title: "Payouts waiting, €", collection: ops_payouts, fn: sum, field: amount, where: [{ field: status, op: eq, value: requested }] }
         - page: core.audit
           label: Audit log
           icon: scroll-text

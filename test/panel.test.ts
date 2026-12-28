@@ -88,7 +88,6 @@ const notice = "We are sorry about this ride.";
 describe("the books", () => {
   it("fit the free plan and read back through the rules' own schemas", async () => {
     const tables = seedTables(ANCHOR);
-    expect(seedSize(tables)).toBeLessThan(560);
     const names = PANEL_COLLECTIONS.map((c) => c.name);
     for (const c of PANEL_COLLECTIONS)
       for (const f of c.fields) if (f.type === "relation") expect(names.indexOf(f.targetCollection)).toBeLessThan(names.indexOf(c.name));
@@ -104,6 +103,16 @@ describe("the books", () => {
     const company = await Company.open();
     for (const name of ["rides", "drivers", "disputes"] as const) for (const { data } of company.rows(name)) expect(TABLES[name].safeParse(data).error?.issues ?? [], `${name} ${String(data["reference"])}`).toEqual([]);
     expect(new Set(company.rows("disputes").map((d) => d.data["status"])).size).toBe(5);
+  });
+
+  it.each([0, 5, 11, 17, 23])("stay small and explain every refund, seeded %i hours later", (hours) => {
+    const tables = seedTables(ANCHOR + hours * 60 * 60_000);
+    expect(seedSize(tables)).toBeLessThan(300);
+    const rows = (name: string) => tables.find((t) => t.collection === name)?.rows ?? [];
+    const disputed = new Set(rows("disputes").map((d) => d.links?.["ride"]?.key));
+    const paidBack = rows("rides").filter(({ data }) => Number(data["refunded"]) > 0 || Number(data["driver_extra"]) > 0);
+    expect(paidBack.length).toBeGreaterThan(0);
+    for (const { data } of paidBack) expect(disputed.has(String(data["reference"])), String(data["reference"])).toBe(true);
   });
 
   it("are seeded once, however often the seed runs", async () => {

@@ -18,6 +18,7 @@ import {
 import { OFFER_MS, isActive, type Trip, type TripData } from "../core/trip";
 import { TIERS, shares } from "../shared/fares";
 import { PAGE_SIZE, refOf, type RideFilter } from "../shared/staff";
+import { isOver } from "../core/visit";
 import type { Gateway } from "./gateway";
 import { Money } from "./money";
 import { Records, eq, rideNow, type Held } from "./records";
@@ -25,7 +26,6 @@ import type { Rides } from "./rides";
 import { isSampleId } from "./sample";
 
 const MONEY: readonly ActionKind[] = ["refund", "correct_fare", "adjust_driver"];
-const DEMO_LIFE_MS = 24 * 60 * 60_000;
 type HeldRide = Held<TripData>;
 type OwnRide = HeldRide & { row: string };
 type HeldDispute = Held<DisputeData>;
@@ -81,9 +81,15 @@ export class Support {
     return new Support(new Records(gateway), rides, new Money(gateway), now);
   }
 
-  /** The hourly clean-up of finished demo visits. */
+  /** The regular clean-up of visits that are over. */
   sweepDemo(): Promise<{ removed: number; left: number }> {
-    return this.records.sweep(this.now() - DEMO_LIFE_MS);
+    const now = this.now();
+    return this.records.removeVisits((scope) => isOver(scope, now));
+  }
+
+  /** Everything one visit wrote, once its visitor leaves. */
+  async endVisit(scope: string): Promise<void> {
+    await this.records.removeVisits((s) => s === scope, scope);
   }
 
   // Reading

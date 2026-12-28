@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { RideError, type ErrorCode } from "../core/errors";
+import { isOver, newScope, startOf } from "../core/visit";
 import { LIVE, type Actor, type PayoutData, type Person, type StaffActor } from "../core/people";
 import { REFUND_LIMIT, StaffRole, permissionsOf } from "../core/support";
 import type { Trip } from "../core/trip";
@@ -12,7 +13,7 @@ import type { Office } from "./office";
 import type { PeopleDesk } from "./people-desk";
 import type { Support } from "./support";
 import * as Staff from "../shared/staff";
-import { DEMO_SECONDS, type SessionData, type Sessions } from "./session";
+import { type SessionData, type Sessions } from "./session";
 
 export interface ApiDeps {
   rides: Rides;
@@ -127,8 +128,6 @@ export type Handler = (call: Call) => Promise<Response>;
 
 const DEMO_NAMES: Record<Api.DemoRole, string> = { rider: "Demo rider", driver: "Demo driver", support: "Demo support agent", ops: "Demo operations manager", finance: "Demo finance lead" };
 
-const sinceOf = (s: SessionData): number => s.since ?? s.until - DEMO_SECONDS * 1000;
-
 export const json = (body: unknown, init: ResponseInit = {}): Response =>
   Response.json(body, { ...init, headers: { "cache-control": "no-store", ...init.headers } });
 
@@ -144,11 +143,11 @@ export function createApi({ rides, support, desk, office, sessions, now = Date.n
   const visitOf = (s: SessionData): Visit => {
     const actor = { key: `${s.scope}:${s.as}`, scope: s.scope, name: DEMO_NAMES[s.as] };
     const role = StaffRole.safeParse(s.as);
-    return { actor, demo: s.as, staff: role.success ? { ...actor, role: role.data, since: sinceOf(s) } : null };
+    return { actor, demo: s.as, staff: role.success ? { ...actor, role: role.data, since: startOf(s.scope) ?? 0 } : null };
   };
   /** Who is asking, from the sealed cookie alone. */
   const visit = (session: SessionData | null): Visit => {
-    if (!session || session.until < now()) throw new RideError("no_visit");
+    if (!session || isOver(session.scope, now())) throw new RideError("no_visit");
     return visitOf(session);
   };
   const me = async (v: Visit): Promise<Api.MeView> => {
@@ -187,21 +186,20 @@ export function createApi({ rides, support, desk, office, sessions, now = Date.n
     },
     "POST /messages": async (c) => {
       const form = await read(c.request, Api.MessageInput);
-      await rides.sendMessage(c.session?.scope ?? LIVE, form);
+      await rides.sendMessage(c.session && !isOver(c.session.scope, now()) ? c.session.scope : LIVE, form);
       return done();
     },
 
     // Demo visits
-    "POST /demo/leave": async () => json({ ok: true }, { headers: { "set-cookie": sessions.cleared } }),
+    "POST /demo/leave": async (c) => {
+      // Whatever stays behind goes with the next clean-up, so leaving never fails.
+      if (c.session) await support.endVisit(c.session.scope).catch((err: unknown) => log(`leaving: ${String(err)}`));
+      return json({ ok: true }, { headers: { "set-cookie": sessions.cleared } });
+    },
     "POST /demo": async (c) => {
       const { as: role } = await read(c.request, Api.DemoInput);
-      const same = c.session && c.session.until > now() ? c.session : null;
-      const session = {
-        scope: same?.scope ?? `demo-${crypto.randomUUID()}`,
-        as: role,
-        since: same ? sinceOf(same) : now(),
-        until: now() + DEMO_SECONDS * 1000,
-      };
+      const same = c.session && !isOver(c.session.scope, now()) ? c.session : null;
+      const session = { scope: same?.scope ?? newScope(now()), as: role };
       const v = visitOf(session);
       if (role === "driver") await rides.prepareDriver(v.actor);
       return json(await me(v), { headers: { "set-cookie": await sessions.cookie(session) } });

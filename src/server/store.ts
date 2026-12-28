@@ -7,7 +7,7 @@ export interface Row<T> {
 }
 export interface Where {
   field: string;
-  op: "eq" | "ne" | "in" | "gt" | "gte" | "lt" | "lte";
+  op: "eq" | "ne" | "startsWith" | "in" | "gt" | "gte" | "lt" | "lte";
   value: string | number | boolean | readonly string[];
 }
 export interface Find {
@@ -17,6 +17,7 @@ export interface Find {
 }
 
 const Id = z.object({ id: z.string() });
+const Scopes = z.object({ entries: z.array(z.object({ id: z.string(), data: z.object({ scope: z.string() }) })) });
 
 /** One Content collection with its rows parsed on the way in. */
 export class Collection<S extends z.ZodType<object>> {
@@ -75,11 +76,10 @@ export class Collection<S extends z.ZodType<object>> {
     }
   }
 
-  async count(): Promise<number> {
-    return (await this.gateway.mcp("count_entries", { collection: this.name }, z.object({ count: z.number() }))).count;
-  }
-
-  async remove(id: string): Promise<void> {
-    await this.gateway.mcp("delete_entry", { collection: this.name, id }, z.unknown());
+  /** Whose rows these are, for the scopes that begin with `prefix`: one page, as large as Pluggie gives. */
+  async scopes(prefix: string): Promise<{ id: string; scope: string }[]> {
+    const where: Where[] = [{ field: "scope", op: "startsWith", value: prefix }];
+    const { entries } = await this.gateway.mcp("query_entries", { collection: this.name, where, select: ["scope"], limit: 500 }, Scopes);
+    return entries.map(({ id, data }) => ({ id, scope: data.scope }));
   }
 }

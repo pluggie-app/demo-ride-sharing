@@ -10,7 +10,7 @@ export default defineConfig({
     entrypoint,
     assets: { runWorkerFirst: ["/api/*"], htmlHandling: "drop-trailing-slash", notFoundHandling: "404-page" },
     observability: { logs: { enabled: true, invocationLogs: false } },
-    triggers: [triggers.scheduled({ schedule: "17 * * * *" })],
+    triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
       READS: bindings.rateLimit({ namespace: "2801", simple: { limit: 300, period: 60 } }),

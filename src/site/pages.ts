@@ -134,7 +134,7 @@ const QUESTIONS: [string, [string, string][]][] = [
     "The demo",
     [
       ["Do I need an account?", "No. Wayfare has no accounts. The demo opens at once and belongs to your browser."],
-      ["What does a demo visit keep?", "Your demo trips are seen by you alone and cleared after about a day."],
+      ["What does a demo visit keep?", "Your demo trips are seen by you alone and cleared when you leave, or four hours after the visit began."],
       ["Does it work outside Monaco?", 'Not yet. See <a href="/cities">Cities</a>.'],
     ],
   ],
@@ -150,9 +150,9 @@ const contact = doc("Contact", "Your message is stored for the people who run th
 const privacy = doc(
   "Privacy",
   "What Wayfare stores, where, and for how long. Last changed on 28 December 2026.",
-  `<h2>If you use the demo</h2><p>A demo visit has no name or email. We store each trip: the pick-up and drop-off, the times, the fare, the test payment, your rating and comment. If you report a problem or act as staff, we store what you write there and each staff action. On the driver side we also store the last position sent while online. All of it is cleared about a day later. The test payments and their bookkeeping entries stay, without any detail about you.</p>
+  `<h2>If you use the demo</h2><p>A demo visit has no name or email. We store each trip: the pick-up and drop-off, the times, the fare, the test payment, your rating and comment. If you report a problem or act as staff, we store what you write there and each staff action. On the driver side we also store the last position sent while online. All of it is cleared when you leave, or within about four hours of the visit's start. The test payments and their bookkeeping entries stay, without any detail about you.</p>
 <h2>If you write to us</h2><p>We keep the name, the email address and the message you type into the contact form until a person deletes them. A message from a demo visit shows in the staff panel of that visit only, and is cleared with the visit.</p>
-<h2>Cookies</h2><p>One cookie, and only after you open the demo. It keeps your visit open for 12 hours, and scripts cannot read it. There is no tracking, no advertising and no analytics.</p>
+<h2>Cookies</h2><p>One cookie, and only after you open the demo. It keeps your visit open for up to four hours, and scripts cannot read it. There is no tracking, no advertising and no analytics.</p>
 <h2>Other services your browser talks to</h2><p>The live map loads its tiles from OpenFreeMap, which therefore sees your IP address and the area you look at. Address searches go through our server.</p>
 <h2>Your position</h2><p>We ask for your device's position only if a driver switches it on, and stop when it is switched off.</p>
 <h2>Removing your data</h2><p>Write to us from the <a href="/contact">contact page</a> with the email address you used there. A person removes it. Please do not enter anything private: this is a demonstration.</p>`,

@@ -5,7 +5,7 @@ export function Demo(): JSX.Element {
   return (
     <div class="door wide">
       <h1>Try the demo</h1>
-      <p>Each visit gets its own rider, driver and staff. Nobody else sees them, and they are cleared after a day.</p>
+      <p>Each visit gets its own rider, driver and staff. Nobody else sees them, and they are cleared when you leave, or after four hours.</p>
       <ul class="demo-sides">
         <li>
           <h2>Rider</h2>

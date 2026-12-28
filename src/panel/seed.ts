@@ -30,12 +30,27 @@ function underWay(world: Sample, anchor: number): Sample["rides"] {
     });
 }
 
-/** Every ride with a dispute and every ride under way, then finished rides spread over the week. */
-function chosenRides(world: Sample, anchor: number, count: number): Sample["rides"] {
+/** Every other dispute of each status, so that all of them are still there. */
+function chosenDisputes(world: Sample): Sample["disputes"] {
+  const seen = new Map<string, number>();
+  return world.disputes.filter(({ data: { status } }) => {
+    const n = seen.get(status) ?? 0;
+    seen.set(status, n + 1);
+    return n % 2 === 0;
+  });
+}
+
+/**
+ * The rides with a dispute and the rides under way, then finished rides of the same people over the week.
+ * A ride whose dispute was left out stays out too, as its refund would have no reason.
+ */
+function chosenRides(world: Sample, disputes: Sample["disputes"], moving: Sample["rides"], anchor: number, count: number): Sample["rides"] {
   const begun = world.rides.filter((r) => r.data.requested_at <= anchor);
-  const disputed = new Set(world.disputes.map((d) => d.data.ride_id));
+  const disputed = new Set(disputes.map((d) => d.data.ride_id));
   const must = begun.filter((r) => disputed.has(r.id) || r.data.ended_at > anchor);
-  const rest = begun.filter((r) => !must.includes(r));
+  const cast = new Set(["", ...[...must, ...moving].flatMap((r) => [r.data.rider_key, r.data.driver_key])]);
+  const dropped = new Set(world.disputes.map((d) => d.data.ride_id));
+  const rest = begun.filter((r) => !must.includes(r) && !dropped.has(r.id) && cast.has(r.data.rider_key) && cast.has(r.data.driver_key));
   const step = rest.length / Math.max(1, count - must.length);
   const spread = Array.from({ length: Math.min(rest.length, Math.max(0, count - must.length)) }, (_, n) => rest[Math.floor(n * step)]).filter((r) => r !== undefined);
   return [...must, ...spread].sort((a, b) => a.data.requested_at - b.data.requested_at);
@@ -44,14 +59,19 @@ function chosenRides(world: Sample, anchor: number, count: number): Sample["ride
 const DECISIONS = { refund: "refundAny", adjust_driver: "resolveAny", reject_dispute: "resolve", suspend: "suspend" } as const;
 const decision = (kind: string): string | undefined => (Object.hasOwn(DECISIONS, kind) ? DECISIONS[kind as keyof typeof DECISIONS] : undefined);
 
-/** Small enough that a free environment's 1,000 entries still hold the app's own rows. */
-export const SAMPLE_RIDES = 200;
+/** Small enough that a free environment's 1,000 entries leave most of the room to visits. */
+export const SAMPLE_RIDES = 90;
 
 /** A week of a working company as rows for the staff panel, parents before children. */
 export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[] {
   const world = sampleFor(anchor);
-  const drivers = world.people.slice(0, DRIVER_COUNT);
-  const riders = world.people.slice(DRIVER_COUNT);
+  const disputes = chosenDisputes(world);
+  const moving = underWay(world, anchor);
+  const chosen = [...chosenRides(world, disputes, moving, anchor, rideCount - LIVE_NOW), ...moving];
+  const riding = new Set(chosen.flatMap((r) => [r.data.rider_key, r.data.driver_key]));
+  const cast = (p: Sample["people"][number]): boolean => riding.has(p.data.person_key) || p.data.suspended || p.data.driver_status === "pending";
+  const drivers = world.people.slice(0, DRIVER_COUNT).filter(cast);
+  const riders = world.people.slice(DRIVER_COUNT).filter(cast);
   const byKey = new Map(world.people.map((p) => [p.data.person_key, p]));
   const driverRef = (key: string) => {
     const p = byKey.get(key);
@@ -61,8 +81,11 @@ export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[
     const p = byKey.get(key);
     return p ? { collection: "riders", key: reference("P", p.id) } : null;
   };
-  const rides = [...chosenRides(world, anchor, rideCount - LIVE_NOW), ...underWay(world, anchor)].map((r) => ({ id: r.id, data: rideAt(r.data, anchor) }));
+  const rides = chosen.map((r) => ({ id: r.id, data: rideAt(r.data, anchor) }));
   const rideById = new Map(rides.map((r) => [r.id, r]));
+  const about = new Set(["", ...disputes.map((d) => d.id)]);
+  const paid = world.payouts.filter(({ data: p }) => drivers.some((d) => d.data.person_key === p.driver_key));
+  const actions = world.actions.filter(({ data: a }) => a.state === "done" && about.has(a.dispute_id) && (a.ride_id === "" || rideById.has(a.ride_id)));
   const rideRef = (id: string) => (rideById.has(id) ? { collection: "rides", key: reference("R", id) } : null);
 
   return [
@@ -125,7 +148,7 @@ export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[
     {
       collection: "disputes",
       key: "reference",
-      rows: world.disputes.map(({ id, data: d }) => {
+      rows: disputes.map(({ id, data: d }) => {
         const ride = rideById.get(d.ride_id);
         const closed = d.closed_at > 0;
         return {
@@ -153,8 +176,8 @@ export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[
     {
       collection: "dispute_messages",
       key: "message_key",
-      rows: world.actions
-        .filter(({ data: a }) => a.dispute_id !== "" && a.notice !== "" && a.state === "done")
+      rows: actions
+        .filter(({ data: a }) => a.dispute_id !== "" && a.notice !== "")
         .map(({ id, data: a }) => ({
           data: clean({ ...SAMPLE, message_key: `sample:${id}`, sent_by: a.actor_role === "rider" || a.actor_role === "driver" ? a.actor_role : "staff", author: a.actor_name, body: a.notice, sent_at: when(a.at) }),
           links: { dispute: { collection: "disputes", key: reference("C", a.dispute_id) } },
@@ -163,7 +186,7 @@ export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[
     {
       collection: "payouts",
       key: "reference",
-      rows: world.payouts.map(({ id, data: p }) => ({
+      rows: paid.map(({ id, data: p }) => ({
         data: clean({ ...SAMPLE, reference: reference("O", id), amount: fromCents(p.amount), status: p.status, requested_at: when(p.requested_at), paid_at: when(p.paid_at) }),
         links: { driver: driverRef(p.driver_key) },
       })),
@@ -171,8 +194,8 @@ export function seedTables(anchor: number, rideCount = SAMPLE_RIDES): SeedTable[
     {
       collection: "staff_actions",
       key: "run_key",
-      rows: world.actions
-        .filter(({ data: a }) => a.state === "done" && decision(a.kind) !== undefined && !(a.kind === "suspend" && !drivers.some((p) => p.id === a.target_id)))
+      rows: actions
+        .filter(({ data: a }) => decision(a.kind) !== undefined && !(a.kind === "suspend" && !drivers.some((p) => p.id === a.target_id)))
         .map(({ id, data: a }) => {
           const target = drivers.find((p) => p.id === a.target_id);
           return {
